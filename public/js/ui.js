@@ -64,8 +64,30 @@ export const glyph = (level, named = true) => `<svg class="lv" viewBox="0 0 24 2
 /** Choix du niveau, en trois gros boutons. */
 export const levelPicker = (name, level) =>
   `<div class="levels" role="radiogroup" aria-label="Niveau">${['rework', 'progress', 'acquired']
-    .map((k) => `<label><input type="radio" name="${esc(name)}" value="${k}" ${k === level ? 'checked' : ''}><span>${glyph(k, false)}${LEVELS[k].label}</span></label>`)
+    .map((k) => `<label><input type="radio" name="${esc(name)}" value="${k}" ${k === level ? 'checked data-on' : ''}><span>${glyph(k, false)}${LEVELS[k].label}</span></label>`)
     .join('')}</div>`;
+
+// Toucher le niveau déjà choisi l'enlève : un bouton radio seul ne permet pas de revenir sur une erreur.
+document.addEventListener('click', (e) => {
+  if (!e.target.matches?.('.levels input')) return;
+  const on = 'on' in e.target.dataset;
+  $$('input', e.target.closest('.levels')).forEach((x) => delete x.dataset.on);
+  if (!on) return void (e.target.dataset.on = '');
+  e.target.checked = false;
+  e.target.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
+/** Case « afficher le mot de passe », pour tous les mots de passe du formulaire qui la contient. */
+export const revealBox = '<label class="check small"><input type="checkbox" data-reveal><span>Afficher le mot de passe</span></label>';
+const reveal = (form, on) => $$(on ? '[type=password]' : '[data-secret]', form).forEach((x) => Object.assign(x, { type: on ? 'text' : 'password' }).toggleAttribute('data-secret', on));
+document.addEventListener('change', (e) => e.target.matches?.('[data-reveal]') && reveal(e.target.form, e.target.checked));
+// À l'envoi, le champ redevient un mot de passe : le navigateur ne le retient pas comme un texte ordinaire.
+document.addEventListener('submit', (e) => {
+  const box = $('[data-reveal]', e.target);
+  if (!box?.checked) return;
+  box.checked = false;
+  reveal(e.target, false);
+}, true);
 
 export const TAGS = { parking: 'Parking', quartier: 'Quartier calme', ville: 'Ville', campagne: 'Campagne', montagne: 'Montagne', voie_rapide: 'Voie rapide', nuit: 'Nuit', pluie: 'Pluie', brouillard: 'Brouillard', neige: 'Neige' };
 export const tagPicker = (on = []) =>

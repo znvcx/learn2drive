@@ -1,9 +1,9 @@
 // Accueil : premier enfant à ajouter, choix de l'enfant, ou directement son suivi quand il n'y en a qu'un.
 import { api } from '../api.js';
 import { store } from '../store.js';
-import { state, isParent, loadHome, reboot, setDetail } from '../state.js';
-import { $, busy, daysTo, esc, icon, plural, toast } from '../ui.js';
-import { learnerFields } from '../learner.js';
+import { state, isParent, learnerInfo, loadHome, reboot, setDetail } from '../state.js';
+import { $, busy, daysTo, de, esc, icon, plural, toast } from '../ui.js';
+import { learnerFields, refresh } from '../learner.js';
 import * as todayView from './today.js';
 
 export async function render(root) {
@@ -12,7 +12,9 @@ export async function render(root) {
   if (!isParent()) return state.learners[0] ? todayView.render(root, state.learners[0].id) : void (root.innerHTML = '<section class="empty"><h1 class="h1">Aucun suivi à afficher</h1><p>Demande à ton parent un nouveau lien d’accès.</p></section>');
   if (!state.learners.length) return first(root);
   if (state.learners.length === 1) return todayView.render(root, state.learners[0].id);
+  const started = learnerInfo(store.get('draft')?.learner);
   root.innerHTML = `<h1 class="h1">Qui prend le volant ?</h1>
+    ${started ? `<p class="notice">La sortie ${esc(de(started.name))} n’est pas enregistrée. <a href="#/l/${esc(started.id)}/drive">Reprendre la sortie</a></p>` : ''}
     <div class="kids">${state.learners.map(card).join('')}</div>
     <div><button type="button" class="btn" data-add>${icon('plus')}Ajouter un enfant</button></div>`;
   $('[data-add]', root).addEventListener('click', () => first(root, true));
@@ -48,9 +50,10 @@ function first(root, again = false) {
         ${state.learners.map((l) => `<option value="${esc(l.id)}">Le même programme que ${esc(l.name)}</option>`).join('')}
         <option value="empty">Programme vide, à écrire ou à demander à l’IA</option></select>
         <small>Le programme complet va du réglage du siège à l’examen blanc. Tu pourras tout modifier.</small></label>
-      <div class="row"><button class="btn btn-main">Commencer</button>${again ? '<a class="btn btn-ghost" href="#/family">Annuler</a>' : ''}</div></form></section>`;
+      <div class="row"><button class="btn btn-main">Commencer</button>${again ? '<button type="button" class="btn btn-ghost" data-cancel>Annuler</button>' : ''}</div></form></section>`;
   const form = $('form', root);
   form.name.focus();
+  $('[data-cancel]', form)?.addEventListener('click', refresh);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     busy($('.btn-main', form), async () => {

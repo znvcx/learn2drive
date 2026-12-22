@@ -65,17 +65,30 @@ self.addEventListener('activate', (event) => {
 /** Seules les vraies réponses de l'application vont en cache, jamais une redirection vers le portail de connexion. */
 const cacheable = (res) => res && res.ok && res.type === 'basic' && !res.redirected;
 
+// Réseau trop faible (campagne, parking souterrain) : après PATIENCE, la copie s'affiche, et les fichiers
+// suivants ne font plus attendre pendant un moment.
+// Une demande figée est abandonnée : sinon elle garde une des rares connexions du navigateur, même au retour du réseau.
+const PATIENCE = 4000;
+const GIVE_UP = 9000;
+let slowUntil = 0;
+
 async function networkFirst(request, cacheKey = request) {
   const cache = await caches.open(CACHE);
-  try {
-    const res = await fetch(request);
+  const hit = await cache.match(cacheKey);
+  const fresh = fetch(request, hit ? { signal: AbortSignal.timeout(GIVE_UP) } : undefined).then((res) => {
     if (cacheable(res)) cache.put(cacheKey, res.clone());
-    return res;
-  } catch (err) {
-    const hit = await cache.match(cacheKey);
-    if (hit) return hit;
-    throw err;
-  }
+    // Serveur en redémarrage : la copie vaut mieux que la page d'erreur du proxy.
+    return hit && res.status >= 500 ? hit : res;
+  });
+  if (!hit) return fresh;
+  const wait = new Promise((resolve) => {
+    setTimeout(() => {
+      slowUntil = Date.now() + 30_000;
+      resolve(hit);
+    }, PATIENCE);
+  });
+  const answer = fresh.catch(() => hit);
+  return Date.now() < slowUntil ? hit : Promise.race([answer, wait]);
 }
 
 async function cacheFirst(request) {

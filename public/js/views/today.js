@@ -22,7 +22,7 @@ export async function render(root, id) {
   const me = isMe();
 
   const dest = (ids) => `<ul class="dest">${ids.map((x) => find(d, x)).map((x) => `<li><a href="${lessonHref(d, x.id)}">${glyph(x.level)}<span>${esc(x.title)}</span></a></li>`).join('')}</ul>`;
-  const after = !stage
+  const after = !stage || focus.planned.length
     ? ''
     : focus.rework.length
       ? `Une fois ${focus.rework.length > 1 ? 'ces points acquis' : 'ce point acquis'}, ${focus.next.length ? 'on continue l’étape' : next ? `on passe à l’étape « ${esc(next.title)} »` : 'le programme est terminé'}.`
@@ -35,10 +35,11 @@ export async function render(root, id) {
     : `<div><p class="sign-num">${me ? `${esc(l.name)}, tu en es` : `${esc(l.name)} en est`} ${stage ? `à l’étape ${focus.number} sur ${focus.stages}` : 'au bout du programme'}</p>
         <h1 class="h1">${stage ? esc(stage.title) : 'Tout est acquis. Place à l’examen.'}</h1></div>
       ${
-        stage
+        stage || focus.planned.length
           ? `<div class="sign-lists">
-        ${focus.rework.length ? `<section><h2>À retravailler d’abord</h2>${dest(focus.rework.slice(0, 5))}${focus.rework.length > 5 ? `<p>et ${plural(focus.rework.length - 5, 'autre')}, dans le programme</p>` : ''}</section>` : ''}
-        ${focus.next.length ? `<section><h2>${focus.rework.length ? 'Puis, dans cette étape' : 'La prochaine fois'}</h2>${dest(focus.next)}</section>` : ''}</div>
+        ${focus.planned.length ? `<section><h2>Choisi pour la prochaine sortie</h2>${dest(focus.planned)}</section>` : ''}
+        ${focus.rework.length ? `<section><h2>À retravailler${focus.planned.length ? '' : ' d’abord'}</h2>${dest(focus.rework.slice(0, 5))}${focus.rework.length > 5 ? `<p>et ${plural(focus.rework.length - 5, 'autre')}, dans le programme</p>` : ''}</section>` : ''}
+        ${focus.next.length ? `<section><h2>${focus.rework.length || focus.planned.length ? 'Puis, dans cette étape' : 'La prochaine fois'}</h2>${dest(focus.next)}</section>` : ''}</div>
       ${after ? `<p>${after}</p>` : ''}`
           : ''
       }
@@ -50,7 +51,8 @@ export async function render(root, id) {
   const exam = l.examDate && daysTo(l.examDate) >= 0 ? daysTo(l.examDate) : null;
   const facts = [
     exam !== null && `Examen pratique ${exam === 0 ? 'aujourd’hui' : exam === 1 ? 'demain' : `dans ${exam} jours`}, le ${esc(day(l.examDate))}.`,
-    exam === null && wait && daysTo(wait) > 0 && `Examen possible dès le ${esc(day(wait))}.`,
+    exam > 7 && l.targetKm > stats.km && `Il reste ${km(Math.ceil(l.targetKm - stats.km))} : environ ${km(Math.ceil((l.targetKm - stats.km) / (exam / 7)))} par semaine d’ici là.`,
+    exam === null && wait && daysTo(wait) > 0 && `Examen possible dès le ${esc(day(wait))}${d.country.waitNote ? `, ${esc(d.country.waitNote)}` : ''}.`,
     stats.drives >= 5 && missing.length && `Pas encore essayé : ${missing.map((t) => TAGS[t].toLowerCase()).join(', ')}.`,
   ].filter(Boolean);
   const lastRemarks = last ? d.remarks.filter((r) => r.drive === last.id) : [];
@@ -64,7 +66,7 @@ export async function render(root, id) {
         ${
           last
             ? `<p class="muted">${esc(day(last.date))}${[last.minutes && duration(last.minutes), last.km && km(last.km)].filter(Boolean).map((x) => `, ${x}`).join('')}${last.author ? `, avec ${esc(last.author)}` : ''}</p>
-            ${last.note ? `<p class="prose" style="white-space:pre-line">${esc(last.note)}</p>` : ''}${lastRemarks.length ? remarksList(lastRemarks, { d, dated: false }) : ''}
+            ${last.note ? `<p class="prose" style="white-space:pre-line">${esc(last.note)}</p>` : ''}${lastRemarks.length ? remarksList(lastRemarks, { d, dated: false, tools: false }) : ''}
             <p><a href="#/l/${id}/logbook">Voir tout le carnet</a></p>`
             : `<p>${me ? 'Tes sorties et les remarques de ton parent apparaîtront ici.' : 'Après chaque sortie, tu notes ce qui va et ce qui reste à travailler. Tu retrouves tout ici avant la suivante.'}</p>`
         }</section>

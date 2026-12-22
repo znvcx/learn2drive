@@ -1,7 +1,7 @@
 // Rejoindre une famille : l'enfant choisit son identifiant, un autre parent crée son compte.
 import { api } from '../api.js';
 import { reboot, state } from '../state.js';
-import { $, busy, esc } from '../ui.js';
+import { $, busy, esc, revealBox } from '../ui.js';
 
 export async function render(root, token) {
   const i = await api.get(`/invites/${token}`);
@@ -27,6 +27,7 @@ export async function render(root, token) {
     ${child ? '' : '<label class="field"><span>Ton prénom</span><input name="name" maxlength="40" required autocomplete="given-name"></label>'}
     <label class="field"><span>${child ? 'Choisis un identifiant' : 'Adresse e-mail'}</span><input name="login" required autocapitalize="none" spellcheck="false" ${child ? 'autocomplete="username" minlength="3"' : 'type="email" autocomplete="email"'}>${child ? '<small>Ton prénom suivi d’un chiffre, par exemple. Pas besoin d’adresse e-mail.</small>' : ''}</label>
     <label class="field"><span>Choisis un mot de passe</span><input name="password" type="password" required minlength="10" autocomplete="new-password"><small>Dix caractères au moins.</small></label>
+    ${revealBox}
     <button class="btn btn-main">${child ? 'Voir mon suivi' : 'Créer mon compte'}</button></form></section>`;
   $('form', root).addEventListener('submit', (e) => {
     e.preventDefault();

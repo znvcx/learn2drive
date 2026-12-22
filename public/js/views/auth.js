@@ -1,7 +1,7 @@
 // Connexion et création de compte.
 import { api } from '../api.js';
 import { reboot, state } from '../state.js';
-import { $, busy, glyph } from '../ui.js';
+import { $, busy, glyph, revealBox } from '../ui.js';
 
 let mode = null;
 
@@ -17,6 +17,7 @@ export async function render(root) {
       ${up ? '<label class="field"><span>Ton prénom</span><input name="name" maxlength="40" required autocomplete="given-name"></label>' : ''}
       <label class="field"><span>${up ? 'Adresse e-mail' : 'E-mail ou identifiant'}</span><input name="login" ${up ? 'type="email" autocomplete="email"' : 'autocomplete="username"'} required autocapitalize="none" spellcheck="false"></label>
       <label class="field"><span>Mot de passe</span><input name="password" type="password" required ${up ? 'minlength="10" autocomplete="new-password"' : 'autocomplete="current-password"'}>${up ? '<small>Dix caractères au moins. Trois ou quatre mots sans lien font très bien l’affaire.</small>' : ''}</label>
+      ${revealBox}
       ${up && setup?.codeRequired ? `<label class="field"><span>Code d’installation</span><input name="setupCode" autocomplete="off" ${registration ? '' : 'required'}><small>Il a été affiché à la fin de l’installation et donne accès à l’administration.</small></label>` : ''}
       ${up && setup && !setup.codeRequired && setup.firstUser ? '<p class="muted">Ce premier compte administre l’application.</p>' : ''}
       <button class="btn btn-main">${up ? 'Créer mon compte' : 'Se connecter'}</button>

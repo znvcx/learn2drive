@@ -186,7 +186,7 @@ export async function prepareDrive(user, l, body) {
   const last = d.drives.slice(0, 3).map((x) => `- ${x.date}, ${x.minutes ?? '?'} min, ${x.km ?? '?'} km${x.note ? ` : """${mask(x.note)}"""` : ''}`).join('\n');
   const data = await ask(user, 'outing', {
     prompt: `${base}\n\nPrépare la prochaine sortie : ${minutes} minutes.${body.wish ? `\nPrécisions du parent : """${mask(body.wish, 500)}"""` : ''}
-À retravailler en priorité :\n${names(d.focus.rework.slice(0, 6))}\nEnsuite, dans l'étape en cours :\n${names(d.focus.next)}
+${d.focus.planned.length ? `Choisi par le parent pour cette sortie, à travailler en premier :\n${names(d.focus.planned.slice(0, 6))}\n` : ''}À retravailler en priorité :\n${names(d.focus.rework.slice(0, 6))}\nEnsuite, dans l'étape en cours :\n${names(d.focus.next)}
 Dernières sorties :\n${last || '- aucune'}\nDernières remarques :\n${remarkLines(d.remarks.slice(0, 15), mask)}
 
 Donne un déroulé réaliste qui tient dans ce temps : un échauffement facile, le travail principal, une fin sur une réussite. Dans "exercises", un élément par moment de la sortie, avec sa durée au début de "how". Dans "goals", au plus trois objectifs.

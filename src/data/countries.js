@@ -16,6 +16,7 @@ export const COUNTRIES = {
       'Les courses d’apprentissage ne sont valables qu’en Suisse.',
     ],
     waitMonths: 12,
+    waitNote: 'si le permis d’élève a été obtenu avant 20 ans',
     targetKm: 3000,
     source: { label: 'ch.ch, obtention du permis', url: 'https://www.ch.ch/fr/circulation-et-vehicules/permis-de-conduire/obtention-du-permis-de-conduire/' },
   },

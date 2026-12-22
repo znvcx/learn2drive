@@ -1,8 +1,8 @@
 // Une leçon : la fiche à transmettre, le niveau, les remarques, les conseils de l'IA.
 import { api } from '../api.js';
 import { isParent, loadDetail } from '../state.js';
-import { $, busy, esc, glyph, icon, levelPicker, LEVELS, plural, toast } from '../ui.js';
-import { adviceBox, aiReady, apply, childrenOf, find, isMe, lessonBody, lessonForm, lessonHref, pickSuggestions, remarksList, removeLesson, WAIT, wireAdvice, wireRemarks } from '../learner.js';
+import { $, busy, esc, glyph, icon, levelPicker, LEVELS, plural, toast, today } from '../ui.js';
+import { adviceBox, aiReady, apply, childrenOf, find, isMe, lessonBody, lessonForm, lessonHref, pickSuggestions, planLesson, remarksList, removeLesson, WAIT, wireAdvice, wireRemarks } from '../learner.js';
 
 export async function render(root, id, lessonId) {
   const d = await loadDetail(id);
@@ -13,11 +13,15 @@ export async function render(root, id, lessonId) {
   const remarks = d.remarks.filter((r) => r.lesson === l.id);
   const advice = d.advice.find((a) => a.lesson === l.id);
   const p = isParent();
+  const leaves = d.lessons.filter((x) => x.leaf);
+  const at = leaves.indexOf(l);
+  const [before, after] = at < 0 ? [] : [leaves[at - 1], leaves[at + 1]];
 
   root.innerHTML = `
     <div class="stack"><a class="crumb" href="${parent?.depth ? lessonHref(d, parent.id) : `#/l/${id}/plan`}">${icon('back')}${esc(parent?.title || 'Le programme')}</a>
       <div class="spread"><h1 class="h1">${esc(l.title)}</h1>${p ? `<div class="tools"><button type="button" class="icon-btn" data-edit aria-label="Modifier la leçon">${icon('pencil')}</button><button type="button" class="icon-btn" data-del aria-label="Supprimer la leçon">${icon('trash')}</button></div>` : ''}</div>
-      ${l.leaf ? `<p class="row">${glyph(l.level, false)}<b>${LEVELS[l.level].label}</b></p>` : ''}</div>
+      ${l.leaf ? `<p class="row">${glyph(l.level, false)}<b>${LEVELS[l.level].label}</b>${l.planned && !p ? '<span class="muted">Prévue pour la prochaine sortie</span>' : ''}</p>` : ''}
+      ${l.leaf && p ? `<div><button type="button" class="btn btn-sm" data-plan aria-pressed="${l.planned}">${icon(l.planned ? 'check' : 'plus')}${l.planned ? 'Prévue pour la prochaine sortie' : 'Prévoir pour la prochaine sortie'}</button></div>` : ''}</div>
     <div class="cols">
       <div class="stack">
         ${lessonBody(l) || `<p class="muted">Cette fiche est vide.${p ? ' Complète-la avec le crayon, ou demande à l’IA de la détailler.' : ''}</p>`}
@@ -36,7 +40,8 @@ export async function render(root, id, lessonId) {
           <p class="muted" data-wait hidden>${WAIT}</p>
           ${remarks.length ? remarksList(remarks, { d, titled: false }) : `<p class="muted">${isMe() ? 'Aucune remarque pour cette leçon.' : 'Aucune remarque pour le moment. L’IA peut quand même t’aider à bien commencer.'}</p>`}</section>
       </div></div>
-    ${advice ? adviceBox(advice, 'Conseils pour cette leçon') : ''}`;
+    ${advice ? adviceBox(advice, 'Conseils pour cette leçon') : ''}
+    ${before || after ? `<nav class="around" aria-label="Leçons voisines">${before ? `<a href="${lessonHref(d, before.id)}">${icon('back')}<span><small>Leçon précédente</small>${esc(before.title)}</span></a>` : ''}${after ? `<a class="after" href="${lessonHref(d, after.id)}"><span><small>Leçon suivante</small>${esc(after.title)}</span>${icon('right')}</a>` : ''}</nav>` : ''}`;
 
   if (!p) return;
   wireRemarks(root, d);
@@ -47,12 +52,18 @@ export async function render(root, id, lessonId) {
     if (!f.level && !f.text.trim()) return toast(l.leaf ? 'Choisis un niveau ou écris une remarque.' : 'Écris une remarque.');
     busy($('.btn-main', e.currentTarget), async () => {
       const before = d.focus.number;
-      const next = await api.post(`/lessons/${l.id}/remarks`, f);
+      const next = await api.post(`/lessons/${l.id}/remarks`, { ...f, date: today() });
       apply(next);
       const now = find(next, next.focus.stage);
       toast(next.focus.number > before && now ? `Étape terminée. On passe à « ${now.title} ».` : 'Enregistré.');
     });
   });
+  $('[data-plan]', root)?.addEventListener('click', (e) =>
+    busy(e.currentTarget, async () => {
+      apply(await planLesson(l, !l.planned));
+      toast(l.planned ? 'Retirée de la prochaine sortie.' : 'Elle sera proposée en premier à la prochaine sortie.');
+    })
+  );
   $('[data-edit]', root).addEventListener('click', () => lessonForm(d, { lesson: l }));
   $('[data-del]', root).addEventListener('click', () => removeLesson(d, l, () => (location.hash = `#/l/${id}/plan`)));
   $('[data-sub]', root)?.addEventListener('click', () => lessonForm(d, { parent: l }));

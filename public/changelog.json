@@ -1,5 +1,19 @@
 [
   {
+    "version": null,
+    "date": "2026-12-22",
+    "changes": [
+      "Prévois une leçon pour la prochaine sortie : elle passe en tête du panneau bleu.",
+      "Réseau faible : l’application n’attend plus, elle montre la dernière version connue et envoie tes sorties dès que possible.",
+      "Pendant une sortie, l’écran reste allumé, et toucher un niveau déjà choisi l’enlève.",
+      "Programme : cherche une leçon par son nom, et passe d’une leçon à la suivante.",
+      "Carnet : les sorties sont rangées par mois, avec les conditions déjà rencontrées. Chaque remarque se corrige sur place.",
+      "Connexion : tu peux afficher le mot de passe que tu tapes.",
+      "Corrections : une sortie refusée redevient un brouillon au lieu d’être perdue, un chrono oublié ne fausse plus la durée, et le déroulé de l’IA disparaît une fois la sortie faite.",
+      "Règles suisses : le délai de douze mois avant l’examen précise maintenant qu’il vaut pour un permis d’élève obtenu avant 20 ans."
+    ]
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-22",
     "changes": [

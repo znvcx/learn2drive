@@ -14,11 +14,14 @@ export const lessonHref = (d, id) => `#/l/${d.learner.id}/lesson/${id}`;
 export const find = (d, id) => d.lessons.find((l) => l.id === id);
 export const childrenOf = (d, id) => d.lessons.filter((l) => l.parent === id);
 export const leavesOf = (d, stage) => d.lessons.filter((l) => l.stage === stage && l.leaf);
+/** Choisit une leçon pour la prochaine sortie, ou la retire. */
+export const planLesson = (l, on) => api.post(`/lessons/${l.id}/plan`, { on });
+export const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('’', "'");
 export const lastRemark = (d, id) => d.remarks.find((r) => r.lesson === id && r.text);
 /** « Tu » pour l'enfant, son prénom pour le parent. */
 export const isMe = () => !isParent();
 
-export function remarksList(list, { d, titled = true, dated = true } = {}) {
+export function remarksList(list, { d, titled = true, dated = true, tools = isParent() } = {}) {
   return `<ul class="remarks">${list
     .map(
       (r) => `<li data-remark="${esc(r.id)}"><span>${r.level ? glyph(r.level) : ''}</span><div>
@@ -26,32 +29,33 @@ export function remarksList(list, { d, titled = true, dated = true } = {}) {
       ${!titled && r.level ? `<b>${LEVELS[r.level].label}</b>` : ''}
       ${r.text ? `<p class="txt">${esc(r.text)}</p>` : ''}
       ${dated ? `<p class="meta">${esc(day(r.date))}${r.author ? `, par ${esc(r.author)}` : ''}</p>` : ''}</div>
-      ${isParent() && dated ? `<span class="tools"><button type="button" class="icon-btn" data-edit-remark aria-label="Modifier cette remarque">${icon('pencil')}</button><button type="button" class="icon-btn" data-del-remark aria-label="Supprimer cette remarque">${icon('trash')}</button></span>` : ''}</li>`
+      ${tools ? `<span class="tools"><button type="button" class="icon-btn" data-edit-remark aria-label="Modifier la remarque sur ${esc(r.title)}">${icon('pencil')}</button></span>` : ''}</li>`
     )
     .join('')}</ul>`;
 }
 
-/** Boutons « modifier » et « supprimer » des remarques affichées dans `root`. */
+/** Le crayon des remarques affichées dans `root` : corriger ou supprimer. */
 export function wireRemarks(root, d) {
-  root.addEventListener('click', async (e) => {
-    const li = e.target.closest('[data-remark]');
+  root.addEventListener('click', (e) => {
+    const li = e.target.closest('[data-edit-remark]')?.closest('[data-remark]');
     const r = li && d.remarks.find((x) => x.id === li.dataset.remark);
     if (!r) return;
-    if (e.target.closest('[data-del-remark]') && (await confirmBox('Supprimer cette remarque ? Le niveau de la leçon revient à la remarque précédente.', 'Supprimer'))) {
-      busy(li, async () => apply(await api.del(`/remarks/${r.id}`)));
-    }
-    if (e.target.closest('[data-edit-remark]')) {
-      const box = dialog(`<h2 class="h2">Modifier la remarque</h2><form class="stack">${r.level ? levelPicker('level', r.level) : ''}<label class="field"><span>Remarque</span><textarea name="text" maxlength="2000">${esc(r.text)}</textarea></label><button class="btn btn-main">Enregistrer</button></form>`, 'Modifier la remarque', { keep: true });
-      $('form', box).addEventListener('submit', (ev) => {
-        ev.preventDefault();
-        const f = new FormData(ev.currentTarget);
-        busy($('.btn-main', box), async () => {
-          const next = await api.patch(`/remarks/${r.id}`, { text: f.get('text'), ...(f.get('level') ? { level: f.get('level') } : {}) });
-          box.close();
-          apply(next);
-        });
+    const box = dialog(`<h2 class="h2">Modifier la remarque</h2><p class="muted">${esc(r.title)}, ${esc(day(r.date))}</p><form class="stack">${r.level || find(d, r.lesson)?.leaf ? levelPicker('level', r.level) : ''}<label class="field"><span>Remarque</span><textarea name="text" maxlength="2000">${esc(r.text)}</textarea></label><div class="spread"><button class="btn btn-main">Enregistrer</button><button type="button" class="btn btn-ghost danger" data-del>${icon('trash')}Supprimer</button></div></form>`, 'Modifier la remarque', { keep: true });
+    const save = (btn, send) =>
+      busy(btn, async () => {
+        const next = await send();
+        box.close();
+        apply(next);
       });
-    }
+    $('form', box).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const f = new FormData(ev.currentTarget);
+      save($('.btn-main', box), () => api.patch(`/remarks/${r.id}`, { text: f.get('text'), level: f.get('level') }));
+    });
+    $('[data-del]', box).addEventListener('click', async (ev) => {
+      const b = ev.currentTarget;
+      if (await confirmBox('Supprimer cette remarque ? Le niveau de la leçon revient à la remarque précédente.', 'Supprimer')) save(b, () => api.del(`/remarks/${r.id}`));
+    });
   });
 }
 
@@ -222,7 +226,7 @@ export const learnerFields = (l = {}) => `
 export function editLearner(d) {
   const l = d.learner;
   const box = dialog(
-    `<h2 class="h2">Profil ${esc(l.name)}</h2><form class="stack">${learnerFields(l)}
+    `<h2 class="h2">Profil ${esc(l.name)}</h2><form class="stack">${learnerFields(l)}<p class="muted small">Changer le pays ou la boîte ne modifie pas le programme déjà en place.</p>
       <div class="fields">
         <label class="field"><span>Permis d’élève reçu le</span><input type="date" name="permitDate" value="${esc(l.permitDate || '')}"></label>
         <label class="field"><span>Examen pratique le</span><input type="date" name="examDate" value="${esc(l.examDate || '')}"></label>

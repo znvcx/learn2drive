@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { store } from '../store.js';
 import { mountEngines } from '../engines.js';
 import { isParent, reboot, state } from '../state.js';
-import { $, agoDate, busy, dialog, esc, plural, toast } from '../ui.js';
+import { $, agoDate, busy, dialog, esc, plural, revealBox, toast } from '../ui.js';
 
 export async function render(root) {
   const { user: u, ai } = state.me;
@@ -21,7 +21,7 @@ export async function render(root) {
     <section class="sec"><h2 class="h2">Affichage</h2><div class="chips" role="radiogroup" aria-label="Thème">${[['auto', 'Comme l’appareil'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, v]) => `<label><input type="radio" name="theme" value="${k}" ${k === theme ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></section>
     ${
       u.hasPassword
-        ? `<section class="sec"><h2 class="h2">Mot de passe</h2><form class="stack" data-password><input name="login" value="${esc(u.login)}" autocomplete="username" hidden><div class="fields"><label class="field"><span>Actuel</span><input type="password" name="password" required autocomplete="current-password"></label><label class="field"><span>Nouveau</span><input type="password" name="next" required minlength="10" autocomplete="new-password"><small>Dix caractères au moins.</small></label></div><div><button class="btn">Changer</button></div></form></section>`
+        ? `<section class="sec"><h2 class="h2">Mot de passe</h2><form class="stack" data-password><input name="login" value="${esc(u.login)}" autocomplete="username" hidden><div class="fields"><label class="field"><span>Actuel</span><input type="password" name="password" required autocomplete="current-password"></label><label class="field"><span>Nouveau</span><input type="password" name="next" required minlength="10" autocomplete="new-password"><small>Dix caractères au moins.</small></label></div>${revealBox}<div><button class="btn">Changer</button></div></form></section>`
         : '<section class="sec"><h2 class="h2">Connexion</h2><p>Tu te connectes par le portail : ton mot de passe se change là-bas.</p></section>'
     }
     <section class="sec"><h2 class="h2">Appareils connectés</h2><ul class="people">${sessions.map((s) => `<li><span>${esc(s.device)}${s.here ? ' <b>(ici)</b>' : ''}</span><small class="muted">${esc(agoDate(s.usedAt))}</small></li>`).join('')}</ul>${sessions.length > 1 ? '<div><button type="button" class="btn" data-close-others>Déconnecter les autres</button></div>' : ''}</section>

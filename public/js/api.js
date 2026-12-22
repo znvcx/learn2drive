@@ -15,18 +15,35 @@ const setOffline = (v) => {
   window.dispatchEvent(new CustomEvent('l2d:network'));
 };
 
-async function request(method, path, body) {
+// En voiture, un réseau trop faible est pire qu'une coupure : passé ce délai, la copie de l'appareil prend le relais.
+// Ensuite, les lectures suivantes n'attendent presque plus, jusqu'à la première réponse : ouvrir l'application en demande plusieurs.
+const SLOW = 6000;
+const HURRY = 800;
+let slowUntil = 0;
+
+async function request(method, path, body, ms) {
+  const kept = method === 'GET' && KEEP.test(path) && store.get(`cache:${path}`);
+  const limit = ms || (kept ? (Date.now() < slowUntil ? HURRY : SLOW) : 0);
   let res;
+  let data = null;
   try {
-    res = await fetch(`api${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-learn2drive': '1' }, body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch {
+    res = await fetch(`api${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-learn2drive': '1' }, body: body === undefined ? undefined : JSON.stringify(body), signal: limit ? AbortSignal.timeout(limit) : undefined });
+    const text = await res.text();
+    try {
+      data = JSON.parse(text);
+    } catch {
+      // Page web d'un portail ou d'un proxy : traitée plus bas.
+    }
+    // Le proxy répond, mais pas l'application (redémarrage, mise à jour) : pareil qu'une coupure.
+    if ([502, 503, 504].includes(res.status) && !data?.error) throw new Error('serveur absent');
+  } catch (err) {
+    if (err.name === 'TimeoutError') slowUntil = Date.now() + 30_000;
     setOffline(true);
-    const kept = method === 'GET' && KEEP.test(path) && store.get(`cache:${path}`);
     if (kept) return kept;
     throw new ApiError(0, 'Pas de réseau, ou le serveur ne répond pas.');
   }
+  slowUntil = 0;
   setOffline(false);
-  const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, data?.error || `Le serveur a répondu ${res.status}.`);
   // Un portail de connexion peut répondre une page web à la place des données.
   if (!data) throw new ApiError(res.status, 'Réponse inattendue du serveur. Recharge la page.');
@@ -36,7 +53,8 @@ async function request(method, path, body) {
 
 export const api = {
   get: (p) => request('GET', p),
-  post: (p, b = {}) => request('POST', p, b),
+  /** ms : délai au-delà duquel l'envoi compte comme une coupure. À réserver à ce qui se renvoie sans doublon. */
+  post: (p, b = {}, ms = 0) => request('POST', p, b, ms),
   patch: (p, b = {}) => request('PATCH', p, b),
   del: (p, b) => request('DELETE', p, b),
 };

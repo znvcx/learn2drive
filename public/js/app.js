@@ -81,7 +81,8 @@ function shell() {
 
 async function logout() {
   const n = waitingDrives().length;
-  if (n && !(await confirmBox(`${plural(n, 'sortie attend', 'sorties attendent')} encore le réseau sur cet appareil. Se déconnecter les efface.`, 'Se déconnecter'))) return;
+  const lost = [n && `${plural(n, 'sortie attend', 'sorties attendent')} encore le réseau sur cet appareil.`, store.get('draft') && 'Une sortie commencée n’est pas enregistrée.'].filter(Boolean);
+  if (lost.length && !(await confirmBox(`${lost.join(' ')} Se déconnecter efface tout cela.`, 'Se déconnecter'))) return;
   try {
     await api.post('/auth/logout');
   } catch (err) {
@@ -129,7 +130,7 @@ function paintNetwork() {
   if (!el) return;
   const n = waitingDrives().length;
   el.hidden = !net.offline && !n;
-  el.textContent = net.offline ? `Pas de réseau : tu vois la dernière version connue.${n ? ` ${plural(n, 'sortie attend', 'sorties attendent')} d’être envoyée${n > 1 ? 's' : ''}.` : ''}` : `${plural(n, 'sortie attend', 'sorties attendent')} d’être envoyée${n > 1 ? 's' : ''}.`;
+  el.textContent = net.offline ? `Pas de réseau, ou trop faible : tu vois la dernière version connue.${n ? ` ${plural(n, 'sortie attend', 'sorties attendent')} d’être envoyée${n > 1 ? 's' : ''}.` : ''}` : `${plural(n, 'sortie attend', 'sorties attendent')} d’être envoyée${n > 1 ? 's' : ''}.`;
 }
 window.addEventListener('l2d:network', paintNetwork);
 
@@ -208,6 +209,16 @@ async function boot() {
   shell();
   await navigate();
   sendWaiting();
+  keepAll();
+}
+
+/** Garde le suivi de chaque enfant sur l'appareil : au départ d'une sortie, le réseau manque parfois déjà. */
+async function keepAll() {
+  if (state.learners.length < 2) return;
+  for (const l of state.learners) {
+    if (net.offline) return;
+    await api.get(`/learners/${l.id}`).catch(() => {});
+  }
 }
 
 /** Envoie les sorties notées sans réseau, puis rafraîchit la page (sauf pendant une saisie). */
@@ -220,6 +231,8 @@ async function sendWaiting() {
   if (!/\/drive$/.test(location.hash) && !$('dialog[open]')) navigate().catch(toastError);
 }
 window.addEventListener('online', () => sendWaiting().catch(() => {}));
+// « online » ne dit rien d'un réseau faible ni d'un serveur arrêté : la première réponse reçue relance aussi l'envoi.
+window.addEventListener('l2d:network', () => !net.offline && sendWaiting().catch(() => {}));
 setInterval(() => sendWaiting().catch(() => {}), 30_000);
 
 const start = () =>
@@ -227,7 +240,11 @@ const start = () =>
     app.innerHTML = `<section class="empty" style="padding:2rem"><h1 class="h1">Le serveur ne répond pas</h1><p>${esc(err.message)}</p><button class="btn btn-main">Réessayer</button></section>`;
     $('button', app).addEventListener('click', () => location.reload());
   });
-window.addEventListener('hashchange', () => navigate().catch(toastError));
+window.addEventListener('hashchange', () => {
+  // Bouton « retour » du téléphone : une fenêtre ouverte ne doit pas rester par-dessus la page suivante.
+  $$('dialog[open]').forEach((d) => d.close());
+  navigate().catch(toastError);
+});
 window.addEventListener('l2d:boot', start);
 /** Redessine la page affichée, après une modification. */
 window.addEventListener('l2d:refresh', () => navigate().catch(toastError));

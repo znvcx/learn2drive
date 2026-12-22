@@ -1,24 +1,30 @@
 // Le carnet : toutes les sorties, avec leur bilan et leurs remarques.
 import { api } from '../api.js';
 import { isParent, loadDetail } from '../state.js';
-import { $, $$, busy, confirmBox, day, dialog, duration, esc, icon, km, plural, tagPicker, TAGS, today, toast } from '../ui.js';
-import { apply, isMe, remarksList } from '../learner.js';
+import { $, busy, confirmBox, day, dialog, duration, esc, icon, km, plural, tagPicker, TAGS, today, toast } from '../ui.js';
+import { apply, isMe, remarksList, wireRemarks } from '../learner.js';
 
 export async function render(root, id) {
   const d = await loadDetail(id);
   const { stats } = d;
   const p = isParent();
   const loose = d.remarks.filter((r) => !r.drive);
+  const months = [...Map.groupBy(d.drives, (x) => x.date.slice(0, 7)).values()];
+  const tags = Object.keys(TAGS)
+    .map((t) => [t, d.drives.filter((x) => x.tags.includes(t)).length])
+    .filter(([, n]) => n)
+    .sort((a, b) => b[1] - a[1]);
   root.innerHTML = `<div class="spread"><h1 class="h1">Le carnet</h1><div class="row">${p ? `<a class="btn btn-main" href="#/l/${id}/drive">${icon('plus')}Noter une sortie</a>` : ''}${d.drives.length ? `<a class="btn" href="api/learners/${id}/drives.csv" download>${icon('download')}Exporter (tableur)</a>` : ''}</div></div>
     ${
       d.drives.length
         ? `<p>${plural(stats.drives, 'sortie')}, ${km(stats.km)}${stats.minutes ? `, ${duration(stats.minutes)} au volant` : ''}.</p>
-      <ul class="drives">${d.drives.map((x) => entry(d, x, p)).join('')}</ul>`
+      ${tags.length ? `<section class="stack" style="gap:.6rem"><h2 class="h3">Conditions déjà rencontrées</h2><ul class="row">${tags.map(([t, n]) => `<li class="tag">${TAGS[t]} : ${plural(n, 'sortie')}</li>`).join('')}</ul></section>` : ''}
+      <div>${months.map((list) => month(d, list, p)).join('')}</div>`
         : `<p>${isMe() ? 'Tes sorties apparaîtront ici.' : 'Chaque sortie notée apparaît ici, avec sa durée, ses kilomètres et tes remarques.'}</p>`
     }
     ${loose.length ? `<section class="sec" style="border-top:1px solid var(--line);padding-top:1.3rem"><h2 class="h2">Remarques hors sortie</h2>${remarksList(loose.slice(0, 30), { d })}</section>` : ''}`;
   if (!p) return;
-  $$('[data-edit-remark],[data-del-remark]', root).forEach((b) => b.remove());
+  wireRemarks(root, d);
   root.addEventListener('click', async (e) => {
     const li = e.target.closest('[data-drive]');
     const x = li && d.drives.find((y) => y.id === li.dataset.drive);
@@ -28,9 +34,15 @@ export async function render(root, id) {
   });
 }
 
+const sum = (list, k) => list.reduce((n, x) => n + (x[k] || 0), 0);
+const month = (d, list, p) => {
+  const total = [plural(list.length, 'sortie'), sum(list, 'km') && km(sum(list, 'km')), sum(list, 'minutes') && duration(sum(list, 'minutes'))].filter(Boolean).join(', ');
+  return `<section class="sec"><h2 class="h2 month">${esc(new Date(`${list[0].date}T12:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}</h2><p class="muted">${total}</p><ul class="drives">${list.map((x) => entry(d, x, p)).join('')}</ul></section>`;
+};
+
 const entry = (d, x, p) => {
   const remarks = d.remarks.filter((r) => r.drive === x.id);
-  return `<li data-drive="${esc(x.id)}"><div class="spread"><h2 class="h2">${esc(day(x.date))}</h2>${p ? `<span class="tools"><button type="button" class="icon-btn" data-edit aria-label="Modifier la sortie">${icon('pencil')}</button><button type="button" class="icon-btn" data-del aria-label="Supprimer la sortie">${icon('trash')}</button></span>` : ''}</div>
+  return `<li data-drive="${esc(x.id)}"><div class="spread"><h3 class="h2">${esc(day(x.date))}</h3>${p ? `<span class="tools"><button type="button" class="icon-btn" data-edit aria-label="Modifier la sortie">${icon('pencil')}</button><button type="button" class="icon-btn" data-del aria-label="Supprimer la sortie">${icon('trash')}</button></span>` : ''}</div>
     <p class="muted">${esc([x.minutes && duration(x.minutes), x.km && km(x.km), ...x.tags.map((t) => TAGS[t].toLowerCase()), x.author && `avec ${x.author}`].filter(Boolean).join(', '))}</p>
     ${x.note ? `<p class="prose" style="white-space:pre-line">${esc(x.note)}</p>` : ''}${remarks.length ? remarksList(remarks, { d, dated: false }) : ''}</li>`;
 };
@@ -38,7 +50,7 @@ const entry = (d, x, p) => {
 function edit(x) {
   const box = dialog(
     `<h2 class="h2">Modifier la sortie</h2><form class="stack"><div class="fields"><label class="field"><span>Date</span><input type="date" name="date" max="${today()}" required value="${esc(x.date)}"></label><label class="field"><span>Durée (minutes)</span><input name="minutes" inputmode="numeric" value="${esc(x.minutes ?? '')}"></label><label class="field"><span>Kilomètres</span><input name="km" inputmode="decimal" value="${esc(x.km ?? '')}"></label></div>${tagPicker(x.tags)}
-    <label class="field"><span>Bilan</span><textarea name="note" maxlength="3000">${esc(x.note)}</textarea></label><p class="muted small">Les remarques se corrigent sur la page de chaque leçon.</p><button class="btn btn-main">Enregistrer</button></form>`,
+    <label class="field"><span>Bilan</span><textarea name="note" maxlength="3000">${esc(x.note)}</textarea></label><p class="muted small">Chaque remarque se corrige avec son crayon, dans le carnet.</p><button class="btn btn-main">Enregistrer</button></form>`,
     'Modifier la sortie',
     { keep: true }
   );

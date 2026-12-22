@@ -92,6 +92,7 @@ CREATE INDEX IF NOT EXISTS learners_family ON learners (family_id);
 
 -- Le programme d'un enfant : un arbre à trois niveaux (étape, leçon, sous-leçon).
 -- level se déduit de la dernière remarque qui en porte un ; il est recopié ici pour les listes.
+-- planned : choisie par un parent pour la prochaine sortie, jusqu'à ce qu'une sortie la travaille.
 CREATE TABLE IF NOT EXISTS lessons (
   id         INTEGER PRIMARY KEY,
   uuid       TEXT NOT NULL UNIQUE,
@@ -103,7 +104,8 @@ CREATE TABLE IF NOT EXISTS lessons (
   how        TEXT NOT NULL DEFAULT '',
   exercise   TEXT NOT NULL DEFAULT '',
   watch      TEXT NOT NULL DEFAULT '',
-  level      TEXT NOT NULL DEFAULT 'todo' CHECK (level IN ('todo', 'rework', 'progress', 'acquired'))
+  level      TEXT NOT NULL DEFAULT 'todo' CHECK (level IN ('todo', 'rework', 'progress', 'acquired')),
+  planned    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS lessons_learner ON lessons (learner_id, parent_id, position);
 

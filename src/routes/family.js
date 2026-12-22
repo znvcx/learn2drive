@@ -27,7 +27,7 @@ const cell = (v) => {
 /** Carnet de route pour un tableur. */
 router.get('/learners/:id/drives.csv', (req, res) => {
   const { drives, remarks } = L.detail(L.learnerFor(req.user, req.params.id));
-  const rows = drives.toReversed().map((d) => [d.date, d.minutes, String(d.km ?? '').replace('.', ','), d.tags.join(', '), d.author, d.note, remarks.filter((r) => r.drive === d.id).map((r) => `${r.title}${r.text ? ` : ${r.text}` : ''}`).join(' | ')]);
+  const rows = drives.toReversed().map((d) => [d.date, d.minutes, String(d.km ?? '').replace('.', ','), d.tags.map((t) => L.TAGS[t]).join(', '), d.author, d.note, remarks.filter((r) => r.drive === d.id).map((r) => `${r.title}${r.text ? ` : ${r.text}` : ''}`).join(' | ')]);
   res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="carnet-de-conduite.csv"' });
   res.send('\ufeff' + [['Date', 'Minutes', 'Kilomètres', 'Conditions', 'Accompagnateur', 'Bilan', 'Leçons'], ...rows].map((r) => r.map(cell).join(';')).join('\r\n'));
 });
@@ -113,6 +113,12 @@ router.delete('/lessons/:id', (req, res) => {
 router.post('/lessons/:id/move', (req, res) => {
   const row = L.lessonFor(req.user, req.params.id);
   L.moveLesson(row, req.body);
+  send(req, res, row.learner_uuid);
+});
+
+router.post('/lessons/:id/plan', (req, res) => {
+  const row = L.lessonFor(req.user, req.params.id);
+  L.planLesson(row, req.body.on);
   send(req, res, row.learner_uuid);
 });
 

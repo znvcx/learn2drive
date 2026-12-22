@@ -1,8 +1,8 @@
 // Le programme : les étapes le long d'une route, l'étape en cours ouverte.
 import { api } from '../api.js';
 import { isParent, loadDetail } from '../state.js';
-import { $, busy, confirmBox, esc, glyph, icon, plural, toast } from '../ui.js';
-import { apply, askAI, childrenOf, find, isMe, leavesOf, lessonForm, lessonHref, pickSuggestions, proposePlan, removeLesson } from '../learner.js';
+import { $, $$, busy, confirmBox, esc, glyph, icon, plural, toast } from '../ui.js';
+import { apply, askAI, childrenOf, find, isMe, leavesOf, lessonForm, lessonHref, norm, pickSuggestions, proposePlan, removeLesson } from '../learner.js';
 
 let editing = false;
 const opened = new Map(); // enfant → étapes ouvertes
@@ -23,13 +23,14 @@ export async function render(root, id) {
   const row = (x, list) => {
     const kids = childrenOf(d, x.id);
     const done = kids.filter((k) => k.level === 'acquired').length;
-    return `<li class="d${x.depth}"><a href="${lessonHref(d, x.id)}">${x.leaf ? glyph(x.level) : glyph(done === kids.length ? 'acquired' : kids.some((k) => k.level === 'rework') ? 'rework' : kids.some((k) => k.level !== 'todo') ? 'progress' : 'todo')}<span class="lt">${esc(x.title)}${kids.length ? `<small>${done} sur ${kids.length} acquis</small>` : ''}</span>${edit ? '' : icon('right')}</a>${tools(x, list)}</li>${kids.map((k) => row(k, kids)).join('')}`;
+    return `<li class="d${x.depth}" data-find="${esc(norm(`${x.title} ${x.goal}`))}"><a href="${lessonHref(d, x.id)}">${x.leaf ? glyph(x.level) : glyph(done === kids.length ? 'acquired' : kids.some((k) => k.level === 'rework') ? 'rework' : kids.some((k) => k.level !== 'todo') ? 'progress' : 'todo')}<span class="lt">${esc(x.title)}${kids.length ? `<small>${done} sur ${kids.length} acquis</small>` : x.planned ? '<small>Prévue pour la prochaine sortie</small>' : ''}</span>${edit ? '' : icon('right')}</a>${tools(x, list)}</li>${kids.map((k) => row(k, kids)).join('')}`;
   };
 
   root.innerHTML = `
     <div class="stack"><div class="spread"><h1 class="h1">Le programme</h1>
       ${isParent() ? `<div class="row"><button type="button" class="btn" data-ai>${icon('spark')}Améliorer avec l’IA</button><button type="button" class="btn ${edit ? 'btn-main' : ''}" data-toggle>${edit ? `${icon('check')}Terminer` : `${icon('pencil')}Modifier`}</button></div>` : ''}</div>
-      <p class="muted">${isMe() ? 'Touche une leçon pour lire la fiche et les remarques.' : 'Touche une leçon pour lire la fiche, donner un niveau ou écrire une remarque. Rien ne t’oblige à suivre l’ordre.'}</p></div>
+      <p class="muted">${isMe() ? 'Touche une leçon pour lire la fiche et les remarques.' : 'Touche une leçon pour lire la fiche, donner un niveau ou écrire une remarque. Rien ne t’oblige à suivre l’ordre.'}</p>
+      <input type="search" data-search placeholder="Chercher : rond-point, créneau…" aria-label="Chercher une leçon"><p class="muted" data-none role="status" hidden>Aucune leçon ne correspond.</p></div>
     <ol class="road ${edit ? 'editing' : ''}">${stages
       .map((s, i) => {
         const leaves = leavesOf(d, s.id);
@@ -49,7 +50,23 @@ export async function render(root, id) {
         : ''
     }`;
 
-  root.addEventListener('toggle', (e) => e.target.dataset?.stage && open[e.target.open ? 'add' : 'delete'](e.target.dataset.stage), true);
+  const search = $('[data-search]', root);
+  search.addEventListener('input', () => {
+    const q = norm(search.value.trim());
+    let any = false;
+    $$('.stage', root).forEach((s) => {
+      const rows = $$('[data-find]', s);
+      const named = norm($('summary b', s).textContent).includes(q);
+      rows.forEach((r) => (r.hidden = !named && !r.dataset.find.includes(q)));
+      s.hidden = !named && rows.every((r) => r.hidden);
+      any ||= !s.hidden;
+      const box = $('details', s);
+      box.open = q ? !s.hidden : open.has(box.dataset.stage);
+    });
+    $('[data-none]', root).hidden = any;
+  });
+  // Pendant une recherche, les étapes s'ouvrent toutes seules : ce n'est pas un choix à retenir.
+  root.addEventListener('toggle', (e) => !search.value.trim() && e.target.dataset?.stage && open[e.target.open ? 'add' : 'delete'](e.target.dataset.stage), true);
   if (!isParent()) return undefined;
   root.addEventListener('click', async (e) => {
     const b = e.target.closest('button');

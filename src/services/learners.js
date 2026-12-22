@@ -5,7 +5,7 @@ import { programFor } from '../data/program.js';
 import { COUNTRIES } from '../data/countries.js';
 
 export const LEVELS = ['todo', 'rework', 'progress', 'acquired'];
-export const TAGS = ['parking', 'quartier', 'ville', 'campagne', 'montagne', 'voie_rapide', 'nuit', 'pluie', 'brouillard', 'neige'];
+export const TAGS = { parking: 'parking', quartier: 'quartier calme', ville: 'ville', campagne: 'campagne', montagne: 'montagne', voie_rapide: 'voie rapide', nuit: 'nuit', pluie: 'pluie', brouillard: 'brouillard', neige: 'neige' };
 const MAX_LESSONS = 600;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -50,7 +50,8 @@ function ordered(rows) {
 }
 
 /**
- * Ce qu'il faut travailler : les points à retravailler, puis la suite de l'étape en cours.
+ * Ce qu'il faut travailler : les leçons choisies par un parent, les points à retravailler, puis la suite de
+ * l'étape en cours. Une leçon n'apparaît que dans une seule de ces listes.
  * L'étape en cours est la première dont une leçon n'est pas acquise.
  */
 export function focusOf(nodes) {
@@ -58,11 +59,12 @@ export function focusOf(nodes) {
   const stages = nodes.filter((n) => n.depth === 0);
   const open = (stage) => leaves.some((n) => n.stage === stage.row.uuid && n.row.level !== 'acquired');
   const current = stages.find(open) || null;
-  const rework = leaves.filter((n) => n.row.level === 'rework').map((n) => n.row.uuid);
-  const here = current ? leaves.filter((n) => n.stage === current.row.uuid) : [];
+  const planned = leaves.filter((n) => n.row.planned).map((n) => n.row.uuid);
+  const rework = leaves.filter((n) => n.row.level === 'rework' && !n.row.planned).map((n) => n.row.uuid);
+  const here = current ? leaves.filter((n) => n.stage === current.row.uuid && !n.row.planned) : [];
   const next = [...here.filter((n) => n.row.level === 'progress'), ...here.filter((n) => n.row.level === 'todo')].slice(0, 3).map((n) => n.row.uuid);
   const i = stages.indexOf(current);
-  return { stage: current?.row.uuid || null, number: i + 1, stages: stages.length, nextStage: (i >= 0 && stages.slice(i + 1).find(open)?.row.uuid) || null, rework, next };
+  return { stage: current?.row.uuid || null, number: i + 1, stages: stages.length, nextStage: (i >= 0 && stages.slice(i + 1).find(open)?.row.uuid) || null, planned, rework, next };
 }
 
 function statsOf(learnerId, nodes) {
@@ -86,7 +88,7 @@ export function summary(l) {
   const nodes = ordered(lessonRows(l.id));
   const focus = focusOf(nodes);
   const stage = nodes.find((n) => n.row.uuid === focus.stage)?.row.title || null;
-  return { ...profile(l), stats: statsOf(l.id, nodes), focus: { number: focus.number, stages: focus.stages, stage, rework: focus.rework.length }, lastDrive: q.one('SELECT MAX(happened_on) AS d FROM drives WHERE learner_id = ?', l.id).d };
+  return { ...profile(l), stats: statsOf(l.id, nodes), focus: { number: focus.number, stages: focus.stages, stage, rework: nodes.filter((n) => n.leaf && n.row.level === 'rework').length }, lastDrive: q.one('SELECT MAX(happened_on) AS d FROM drives WHERE learner_id = ?', l.id).d };
 }
 
 export const learnersOf = (user) =>
@@ -102,7 +104,7 @@ export function detail(l) {
   return {
     learner: profile(l),
     country: { ...COUNTRIES[l.country], id: l.country },
-    lessons: nodes.map(({ row: r, depth, stage, leaf }) => ({ id: r.uuid, parent: r.parent, depth, stage, leaf, title: r.title, goal: r.goal, how: r.how, exercise: r.exercise, watch: r.watch, level: r.level })),
+    lessons: nodes.map(({ row: r, depth, stage, leaf }) => ({ id: r.uuid, parent: r.parent, depth, stage, leaf, title: r.title, goal: r.goal, how: r.how, exercise: r.exercise, watch: r.watch, level: r.level, planned: !!r.planned })),
     drives: drives.map((d) => ({ id: d.uuid, date: d.happened_on, minutes: d.minutes, km: d.km, tags: jsonParse(d.tags, []), note: d.note, author: authors.get(d.author_id) || null })),
     remarks: q
       .all('SELECT * FROM remarks WHERE learner_id = ? ORDER BY happened_on DESC, id DESC', l.id)
@@ -222,6 +224,9 @@ export function updateLesson(row, body) {
   q.run('UPDATE lessons SET title = ?, goal = ?, how = ?, exercise = ?, watch = ? WHERE id = ?', f.title, f.goal, f.how, f.exercise, f.watch, row.id);
 }
 
+/** Garde une leçon pour la prochaine sortie, ou la retire du choix. */
+export const planLesson = (row, on) => q.run('UPDATE lessons SET planned = ? WHERE id = ?', on === true, row.id);
+
 export const deleteLesson = (row) => q.run('DELETE FROM lessons WHERE id = ?', row.id);
 
 /** dir : 'up' ou 'down' parmi ses voisines ; ou parent : autre étape (null = devient une étape). */
@@ -300,7 +305,7 @@ function driveFields(body, old = {}) {
     date: has('date') ? pastDate(body.date) : old.happened_on || today(),
     minutes: has('minutes') ? cleanNumber(body.minutes, 0, 1440, 0, 'La durée en minutes') : old.minutes,
     km: has('km') ? cleanNumber(body.km, 0, 2000, 1, 'La distance en kilomètres') : old.km,
-    tags: has('tags') ? JSON.stringify(TAGS.filter((t) => Array.isArray(body.tags) && body.tags.includes(t))) : old.tags || '[]',
+    tags: has('tags') ? JSON.stringify(Object.keys(TAGS).filter((t) => Array.isArray(body.tags) && body.tags.includes(t))) : old.tags || '[]',
     note: has('note') ? cleanText(body.note, 3000) : old.note || '',
   };
 }
@@ -320,8 +325,12 @@ export function addDrive(user, l, body) {
     for (const it of items) {
       const lesson = q.one('SELECT * FROM lessons WHERE uuid = ? AND learner_id = ?', String(it?.lesson), l.id);
       // Leçon supprimée pendant la sortie : on garde le reste.
-      if (lesson && (it.level || cleanText(it.text))) addRemark(user, lesson, it, { driveId, date: f.date });
+      if (!lesson || (!it.level && !cleanText(it.text))) continue;
+      addRemark(user, lesson, it, { driveId, date: f.date });
+      planLesson(lesson, false);
     }
+    // Le déroulé préparé par l'IA valait pour cette sortie, sauf si on note après coup une sortie plus ancienne que lui.
+    q.run('DELETE FROM advice WHERE learner_id = ? AND lesson_id IS NULL AND date(created_at) <= ?', l.id, f.date);
     return id;
   });
 }

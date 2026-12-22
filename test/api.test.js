@@ -52,6 +52,7 @@ test('enfant : voit tout son suivi, ne modifie rien', async () => {
     ['DELETE', `/lessons/${lesson}`],
     ['POST', `/lessons/${lesson}/move`, { dir: 'down' }],
     ['POST', `/lessons/${lesson}/remarks`, { level: 'acquired' }],
+    ['POST', `/lessons/${lesson}/plan`, { on: true }],
     ['POST', `/learners/${id}/drives`, { km: 5 }],
     ['POST', `/lessons/${lesson}/ai/advice`, {}],
     ['POST', '/family/invites', {}],
@@ -72,6 +73,7 @@ test('une autre famille ne voit ni ne modifie rien', async () => {
   assert.equal((await other.call('GET', `/learners/${id}`)).status, 404);
   assert.equal((await other.call('GET', `/learners/${id}/drives.csv`)).status, 404);
   assert.equal((await other.call('PATCH', `/lessons/${d.lessons[0].id}`, { title: 'X' })).status, 404);
+  assert.equal((await other.call('POST', `/lessons/${d.lessons[1].id}/plan`, { on: true })).status, 404);
   assert.equal((await other.call('POST', '/learners', { name: 'Copie', plan: id })).status, 404);
   assert.equal((await other.call('POST', '/family/invites', { learner: id })).status, 404);
   assert.equal((await other.call('GET', '/admin')).status, 403);
@@ -111,6 +113,25 @@ test('une sortie met à jour les niveaux, et ne se note qu’une fois', async ()
   assert.match(csv.text, /"12,5"/);
   d = await camille.del(`/drives/${drive.id}`);
   assert.equal(leaf(d, a.title).level, 'todo');
+});
+
+test('leçon choisie pour la prochaine sortie : en tête, puis retirée une fois travaillée', async () => {
+  let d = await camille.post('/learners', { name: 'Test' });
+  const t = d.learner.id;
+  const [a, b] = [leaf(d, 'Régler le siège et le volant'), leaf(d, 'Ronds-points')];
+  await camille.post(`/lessons/${a.id}/remarks`, { level: 'rework' });
+  await camille.post(`/lessons/${a.id}/plan`, { on: true });
+  d = await camille.post(`/lessons/${b.id}/plan`, { on: true });
+  assert.deepEqual(d.focus.planned, [a.id, b.id]);
+  assert.ok(!d.focus.rework.includes(a.id) && !d.focus.next.includes(a.id), 'jamais deux fois');
+  assert.equal((await camille.get('/home')).learners.find((l) => l.id === t).focus.rework, 1);
+  // Une leçon gardée mais pas travaillée reste choisie.
+  d = await camille.post(`/learners/${t}/drives`, { tags: ['voie_rapide'], remarks: [{ lesson: a.id, level: 'acquired' }, { lesson: b.id }] });
+  assert.deepEqual(d.focus.planned, [b.id]);
+  assert.match((await camille.call('GET', `/learners/${t}/drives.csv`)).text, /"voie rapide"/);
+  d = await camille.post(`/lessons/${b.id}/plan`, { on: false });
+  assert.deepEqual(d.focus.planned, []);
+  await camille.del(`/learners/${t}`);
 });
 
 test('étape terminée : la suivante devient l’étape en cours', async () => {
@@ -195,6 +216,11 @@ test('IA : programme, compléments, sous-leçons et conseils', async () => {
   assert.equal(d.advice.find((a) => !a.lesson).goals[0], 'Regarder loin');
   await camille.post(`/learners/${t}/ai/outing`, { minutes: 30 });
   assert.equal((await camille.get(`/learners/${t}`)).advice.length, 2, 'les nouveaux conseils remplacent les anciens');
+  // Une ancienne sortie notée après coup garde le déroulé ; la sortie du jour l'a utilisé.
+  d = await camille.post(`/learners/${t}/drives`, { date: '2026-01-02' });
+  assert.ok(d.advice.some((a) => !a.lesson));
+  d = await camille.post(`/learners/${t}/drives`, { date: new Date().toISOString().slice(0, 10) });
+  assert.deepEqual(d.advice.map((a) => !!a.lesson), [true]);
 
   app.llm.reply = () => ({ rien: true });
   assert.equal((await camille.call('POST', `/learners/${t}/ai/plan`, {})).status, 502);
