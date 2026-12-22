@@ -13,6 +13,7 @@ const SHELL = [
   'js/learner.js',
   'js/outbox.js',
   'js/pwa.js',
+  'js/scene.js',
   'js/state.js',
   'js/store.js',
   'js/theme.js',

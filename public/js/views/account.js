@@ -12,9 +12,9 @@ export async function render(root) {
   root.innerHTML = `<div class="narrow"><h1 class="h1" style="margin-bottom:1.5rem">Réglages</h1>
     ${
       isParent()
-        ? `<section class="sec"><h2 class="h2">Assistance par IA</h2><p>Colle ta clé Claude, ChatGPT, Gemini, Mistral ou autre. L’IA peut alors écrire un programme, détailler une leçon, analyser tes remarques et préparer la prochaine sortie. Ta clé sert à tous les parents de ta famille.</p>
+        ? `<section class="sec"><h2 class="h2">Assistance par IA</h2><p>Colle ta clé Claude, ChatGPT, Gemini, Mistral ou autre. L’IA range alors ce que tu racontes d’une sortie, prépare la suivante, répond à tes questions et complète le programme. Ta clé sert à tous les parents de ta famille.</p>
       ${ai.available && ai.instance ? `<p class="notice">Une IA partagée est déjà active sur cette instance${ai.quota ? ` : ${ai.quota.used} demandes utilisées sur ${ai.quota.limit} aujourd’hui` : ''}. Ajouter ta clé est facultatif.</p>` : ''}
-      <div data-engines></div><p class="muted small">Ce qui est envoyé : le programme, les niveaux, tes remarques et tes précisions. Le prénom de l’enfant est remplacé par « l’élève ». L’usage est facturé par le fournisseur de la clé.</p></section>
+      <div data-engines></div>${ai.month?.count ? `<p>Ce mois-ci : ${plural(ai.month.count, 'demande')} à l’IA${ai.month.cost ? `, ${ai.month.cost < 0.01 ? 'moins de 0,01' : `environ ${ai.month.cost.toLocaleString('fr-FR', { maximumFractionDigits: 2 })}`} $` : ''}. Une demande déjà faite n’est pas payée deux fois.</p>` : ''}<p class="muted small">Ce qui est envoyé : le programme, les niveaux, tes remarques et tes précisions. Le prénom de l’enfant est remplacé par « l’élève ». L’usage est facturé par le fournisseur de la clé.</p></section>
     <section class="sec"><h2 class="h2">Mon prénom</h2><form class="row" data-name><input name="name" maxlength="40" required value="${esc(u.name)}" aria-label="Prénom" style="flex:1 1 12rem;width:auto"><button class="btn">Enregistrer</button></form></section>`
         : ''
     }

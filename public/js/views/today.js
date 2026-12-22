@@ -3,7 +3,8 @@ import { api } from '../api.js';
 import { store } from '../store.js';
 import { isParent, loadDetail } from '../state.js';
 import { $, day, daysTo, duration, esc, glyph, icon, km, plural, TAGS } from '../ui.js';
-import { adviceBox, apply, askAI, editLearner, find, isMe, leavesOf, lessonHref, remarksList, wireAdvice } from '../learner.js';
+import { adviceBox, apply, askAI, editLearner, find, isMe, lastRemark, leavesOf, lessonHref, nextItems, same, wireAdvice } from '../learner.js';
+import { firstTime, scene } from '../scene.js';
 
 const addMonths = (d, n) => {
   const x = new Date(`${d}T12:00:00`);
@@ -20,30 +21,22 @@ export async function render(root, id) {
   const plan = d.advice.find((a) => !a.lesson);
   const draft = store.get('draft');
   const me = isMe();
+  const items = nextItems(d).map((x) => find(d, x));
+  const more = focus.rework.filter((x) => !items.some((y) => y.id === x)).length;
 
-  const dest = (ids) => `<ul class="dest">${ids.map((x) => find(d, x)).map((x) => `<li><a href="${lessonHref(d, x.id)}">${glyph(x.level)}<span>${esc(x.title)}</span></a></li>`).join('')}</ul>`;
-  const after = !stage || focus.planned.length
-    ? ''
-    : focus.rework.length
-      ? `Une fois ${focus.rework.length > 1 ? 'ces points acquis' : 'ce point acquis'}, ${focus.next.length ? 'on continue l’étape' : next ? `on passe à l’étape « ${esc(next.title)} »` : 'le programme est terminé'}.`
-      : next && focus.next.length === leavesOf(d, stage.id).filter((x) => x.level !== 'acquired').length
-        ? `Ensuite, on passe à l’étape « ${esc(next.title)} ».`
-        : '';
-
+  // Une seule liste : ce qui est choisi, ce qui coince, puis la suite. La forme à gauche dit le reste.
+  const line = (x) => {
+    const said = x.planned ? (me ? 'Choisi pour toi' : 'Tu l’as choisie') : x.level === 'rework' ? lastRemark(d, x.id)?.text : '';
+    return `<li><a href="${lessonHref(d, x.id)}">${glyph(x.level)}<span>${esc(x.title)}${said ? `<small>${esc(said)}</small>` : ''}</span></a></li>`;
+  };
   const sign = !d.lessons.length
-    ? `<h1 class="h1">Le programme est vide</h1><p>${me ? 'Ton parent ne l’a pas encore préparé.' : 'Pars du programme prêt à l’emploi, demande-le à l’IA ou écris-le toi-même.'}</p>${me ? '' : `<div class="row"><a class="btn btn-go" href="#/l/${id}/plan">Préparer le programme</a></div>`}`
-    : `<div><p class="sign-num">${me ? `${esc(l.name)}, tu en es` : `${esc(l.name)} en est`} ${stage ? `à l’étape ${focus.number} sur ${focus.stages}` : 'au bout du programme'}</p>
+    ? `<h1 class="h1">Le programme est vide</h1><p>${me ? 'Ton parent ne l’a pas encore préparé.' : 'Pars du programme prêt à l’emploi, demande-le à l’IA ou écris-le toi-même.'}</p>`
+    : `<div><p class="sign-num">${esc(l.name)}${stage ? `, étape ${focus.number} sur ${focus.stages}` : ', au bout du programme'}</p>
         <h1 class="h1">${stage ? esc(stage.title) : 'Tout est acquis. Place à l’examen.'}</h1></div>
-      ${
-        stage || focus.planned.length
-          ? `<div class="sign-lists">
-        ${focus.planned.length ? `<section><h2>Choisi pour la prochaine sortie</h2>${dest(focus.planned)}</section>` : ''}
-        ${focus.rework.length ? `<section><h2>À retravailler${focus.planned.length ? '' : ' d’abord'}</h2>${dest(focus.rework.slice(0, 5))}${focus.rework.length > 5 ? `<p>et ${plural(focus.rework.length - 5, 'autre')}, dans le programme</p>` : ''}</section>` : ''}
-        ${focus.next.length ? `<section><h2>${focus.rework.length || focus.planned.length ? 'Puis, dans cette étape' : 'La prochaine fois'}</h2>${dest(focus.next)}</section>` : ''}</div>
-      ${after ? `<p>${after}</p>` : ''}`
-          : ''
-      }
-      ${me ? '' : `<div class="row"><a class="btn btn-go" href="#/l/${id}/drive">${icon('play')}${draft?.learner === id ? 'Reprendre la sortie' : 'Démarrer une sortie'}</a><button type="button" class="btn" data-prepare>${icon('spark')}Préparer avec l’IA</button></div>`}`;
+      ${items.length ? `<section><h2>À la prochaine sortie</h2><ul class="dest">${items.map(line).join('')}</ul>${more ? `<p>et ${plural(more, 'autre point', 'autres points')} à retravailler, dans le programme</p>` : ''}</section>` : ''}
+      ${next || !me ? `<div class="spread">${next ? `<p>Ensuite : ${esc(next.title)}</p>` : '<span></span>'}${me ? '' : `<button type="button" class="btn btn-sm" data-prepare>${icon('spark')}Préparer avec l’IA</button>`}</div>` : ''}`;
+  const go = me ? '' : d.lessons.length ? `<a class="btn btn-go" href="#/l/${id}/drive">${icon('play')}${draft?.learner === id ? 'Reprendre la sortie' : 'Démarrer une sortie'}</a>` : `<a class="btn btn-go" href="#/l/${id}/plan">Préparer le programme</a>`;
+  const ahead = d.lessons.filter((x) => x.depth === 0).map((_, i) => i + 1).filter((n) => stage && n > focus.number);
 
   const seen = new Set(d.drives.flatMap((x) => x.tags));
   const missing = Object.keys(TAGS).filter((t) => !seen.has(t) && !['parking', 'brouillard', 'neige'].includes(t));
@@ -55,10 +48,10 @@ export async function render(root, id) {
     exam === null && wait && daysTo(wait) > 0 && `Examen possible dès le ${esc(day(wait))}${d.country.waitNote ? `, ${esc(d.country.waitNote)}` : ''}.`,
     stats.drives >= 5 && missing.length && `Pas encore essayé : ${missing.map((t) => TAGS[t].toLowerCase()).join(', ')}.`,
   ].filter(Boolean);
-  const lastRemarks = last ? d.remarks.filter((r) => r.drive === last.id) : [];
+  const gauge = (value, max, text) => `<div class="gauge"><p>${text}</p><div class="bar" aria-hidden="true"><i style="width:${max ? Math.min(100, (value / max) * 100) : 0}%"></i></div></div>`;
 
   root.innerHTML = `
-    <section class="sign"><div class="sign-in">${sign}</div></section>
+    ${scene(`<div class="sign gantry"><div class="sign-in">${sign}</div></div>`, { onRoad: go, ahead, arrive: firstTime(`${id} ${stats.drives}`) })}
     ${d.lessons.length ? strip(d) : ''}
     ${plan ? adviceBox(plan, 'La prochaine sortie') : ''}
     <div class="cols">
@@ -66,15 +59,13 @@ export async function render(root, id) {
         ${
           last
             ? `<p class="muted">${esc(day(last.date))}${[last.minutes && duration(last.minutes), last.km && km(last.km)].filter(Boolean).map((x) => `, ${x}`).join('')}${last.author ? `, avec ${esc(last.author)}` : ''}</p>
-            ${last.note ? `<p class="prose" style="white-space:pre-line">${esc(last.note)}</p>` : ''}${lastRemarks.length ? remarksList(lastRemarks, { d, dated: false, tools: false }) : ''}
-            <p><a href="#/l/${id}/logbook">Voir tout le carnet</a></p>`
-            : `<p>${me ? 'Tes sorties et les remarques de ton parent apparaîtront ici.' : 'Après chaque sortie, tu notes ce qui va et ce qui reste à travailler. Tu retrouves tout ici avant la suivante.'}</p>`
+            ${last.note ? `<p class="said">${esc(last.note)}</p>` : ''}
+            <p><a href="#/l/${id}/logbook">Ouvrir le carnet</a></p>`
+            : `<p>${me ? 'Tes sorties et les remarques de ton parent apparaîtront ici.' : 'Après chaque sortie, tu racontes comment ça s’est passé. Tu retrouves tout ici avant la suivante.'}</p>`
         }</section>
-      <section class="sec"><h2 class="h2">Au total</h2>
-        <p><b>${stats.acquired}</b> ${stats.acquired > 1 ? 'leçons acquises' : 'leçon acquise'} sur ${stats.lessons}</p>
-        <div class="bar" aria-hidden="true"><i style="width:${stats.lessons ? (stats.acquired / stats.lessons) * 100 : 0}%"></i></div>
-        <p><b>${km(stats.km)}</b>${l.targetKm ? ` sur ${km(l.targetKm)}` : ''}, en ${plural(stats.drives, 'sortie')}${stats.minutes ? ` et ${duration(stats.minutes)}` : ''}</p>
-        ${l.targetKm ? `<div class="bar" aria-hidden="true"><i style="width:${Math.min(100, (stats.km / l.targetKm) * 100)}%"></i></div>` : ''}
+      <section class="sec"><h2 class="h2">Le chemin parcouru</h2>
+        ${gauge(stats.acquired, stats.lessons, `<b>${stats.acquired}</b> ${stats.acquired > 1 ? 'leçons acquises' : 'leçon acquise'} sur ${stats.lessons}`)}
+        ${l.targetKm ? gauge(stats.km, l.targetKm, `<b>${km(stats.km)}</b> sur ${km(l.targetKm)}`) : `<p><b>${km(stats.km)}</b></p>`}
         ${facts.map((f) => `<p>${f}</p>`).join('')}
         ${me ? '' : `<div class="row">${l.hasAccount ? '' : `<a class="btn btn-sm" href="#/family">${icon('users')}Donner un accès à ${esc(l.name)}</a>`}<button type="button" class="btn btn-sm" data-profile>${icon('pencil')}Dates et objectifs</button></div>`}
       </section></div>`;
@@ -106,7 +97,10 @@ function prepare(d) {
     extra: `<label class="field"><span>Temps disponible</span><select name="minutes">${[20, 30, 45, 60, 90, 120].map((m) => `<option value="${m}" ${m === 45 ? 'selected' : ''}>${duration(m)}</option>`).join('')}</select></label>`,
     run: async (f) => {
       const next = await api.post(`/learners/${d.learner.id}/ai/outing`, f);
-      return () => apply(next);
+      return () => {
+        apply(next);
+        same(next);
+      };
     },
   });
 }

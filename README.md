@@ -16,10 +16,11 @@ Une application web pour apprendre la conduite pratique à ses enfants, dans la 
 
 - **Un programme prêt à l'emploi** : 11 étapes et 57 leçons, du réglage du siège à l'examen blanc (55 en boîte automatique). Chaque fiche donne l'objectif, quoi montrer et dire, un exercice et l'erreur à surveiller.
 - **Un fil conducteur** : à retravailler, en progrès ou acquis. Quand une étape est acquise, la suivante prend sa place.
-- **Les sorties** : chronomètre, niveaux en un geste, remarques, kilomètres, météo. Tout est gardé sur le téléphone s'il n'y a pas de réseau, puis envoyé.
+- **La prochaine sortie, toute prête** : les leçons que tu as choisies, celles à retravailler, puis la suite.
+- **Les sorties** : chronomètre, niveaux en un geste, remarques, kilomètres, météo. Tout est gardé sur le téléphone si le réseau manque ou se fige, puis envoyé.
 - **Un programme modifiable** : ajouter, corriger, déplacer, supprimer, sur trois niveaux (étape, leçon, sous-leçon).
 - **Un compte par personne** : les parents modifient, chaque enfant consulte son suivi et les remarques, sans rien pouvoir changer. Le serveur le vérifie, pas seulement l'écran.
-- **Une IA facultative**, avec ta clé (Claude, ChatGPT, Gemini, Mistral, OpenRouter, Groq, DeepSeek, xAI ou un serveur compatible OpenAI) : écrire un programme, le compléter, détailler une leçon, analyser les remarques, préparer la prochaine sortie. Elle propose, tu valides.
+- **Une IA facultative**, avec ta clé (Claude, ChatGPT, Gemini, Mistral, OpenRouter, Groq, DeepSeek, xAI ou un serveur compatible OpenAI) : tu racontes la sortie en une phrase et elle remplit le reste, elle prépare la suivante, répond à tes questions, écrit ou complète le programme, détaille une leçon. Elle propose, tu valides. Elle n'est appelée que quand tu le demandes, et la même demande n'est pas payée deux fois.
 - **Un rappel des règles** pour accompagner en Suisse et en France, avec sa source officielle. Celui de la Belgique reste général, car les règles dépendent de la région.
 - Sur ordinateur et sur téléphone, installable sur l'écran d'accueil, en clair et en sombre.
 

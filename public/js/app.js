@@ -176,17 +176,23 @@ async function show(view, args, hash, nav) {
   }
   // Une autre page a été demandée entre-temps : celle-ci arrive trop tard.
   if (mine !== run) return done?.();
+  const swap = () => {
+    $('#view').replaceChildren(box);
+    paintNav(nav);
+    if (hash !== last) window.scrollTo(0, 0);
+  };
   cleanup?.();
   cleanup = typeof done === 'function' ? done : null;
-  $('#view').replaceChildren(box);
-  paintNav(nav);
-  if (hash !== last) {
-    window.scrollTo(0, 0);
-    if (last) $('#view').focus({ preventScroll: true });
-  }
+  // Fondu d'une page à l'autre, jamais pour une simple mise à jour de la même page.
+  const fade = last && hash !== last && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (fade) await document.startViewTransition(swap).updateCallbackDone.catch(() => {});
+  else swap();
+  if (mine !== run) return undefined;
+  if (last && hash !== last) $('#view').focus({ preventScroll: true });
   last = hash;
   const h = $('h1', box);
   document.title = h && hash !== '#/' ? `${h.textContent.trim()}, ${state.about.name}` : state.about.name;
+  return undefined;
 }
 
 async function boot() {

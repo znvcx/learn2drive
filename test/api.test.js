@@ -55,6 +55,8 @@ test('enfant : voit tout son suivi, ne modifie rien', async () => {
     ['POST', `/lessons/${lesson}/plan`, { on: true }],
     ['POST', `/learners/${id}/drives`, { km: 5 }],
     ['POST', `/lessons/${lesson}/ai/advice`, {}],
+    ['POST', `/learners/${id}/ai/debrief`, { story: 'x' }],
+    ['POST', `/learners/${id}/ai/ask`, { wish: 'x' }],
     ['POST', '/family/invites', {}],
     ['POST', '/family', {}],
     ['GET', '/me/engines'],
@@ -221,6 +223,26 @@ test('IA : programme, compléments, sous-leçons et conseils', async () => {
   assert.ok(d.advice.some((a) => !a.lesson));
   d = await camille.post(`/learners/${t}/drives`, { date: new Date().toISOString().slice(0, 10) });
   assert.deepEqual(d.advice.map((a) => !!a.lesson), [true]);
+
+  // Raconter la sortie : l'IA range, rien n'est enregistré, et la même demande n'est payée qu'une fois.
+  const before = await camille.get(`/learners/${t}`);
+  const [one, two] = before.lessons.filter((x) => x.leaf);
+  app.llm.reply = () => ({ lessons: [{ n: 2, level: 'acquired', text: 'Sans caler' }, { n: 2, level: 'rework', text: 'doublon' }, { n: 99, level: 'rework', text: 'inconnue' }], km: 12.5, minutes: 0, tags: ['nuit', 'lune'] });
+  const story = { story: 'Test a très bien fait le deuxième exercice, 12,5 km de nuit.', lessons: [two.id] };
+  const r = await camille.post(`/learners/${t}/ai/debrief`, story);
+  assert.deepEqual(r, { lessons: [{ lesson: two.id, level: 'acquired', text: 'Sans caler' }], km: 12.5, minutes: null, tags: ['nuit'], reused: false });
+  assert.ok(!app.llm.asked.at(-1).includes('Test '), 'le prénom ne part pas');
+  assert.ok(app.llm.asked.at(-1).includes(one.title));
+  const calls = app.llm.asked.length;
+  assert.equal((await camille.post(`/learners/${t}/ai/debrief`, { ...story, lessons: [one.id, two.id] })).reused, true);
+  assert.equal(app.llm.asked.length, calls);
+  assert.deepEqual(await camille.get(`/learners/${t}`), before);
+  assert.equal((await camille.call('POST', `/learners/${t}/ai/debrief`, { story: ' ' })).status, 400);
+
+  app.llm.reply = () => ({ answer: 'Fais une pause.', steps: ['Respirer'] });
+  assert.equal((await camille.post(`/learners/${t}/ai/ask`, { wish: 'Que faire si Test cale ?' })).answer, 'Fais une pause.');
+  assert.match(app.llm.asked.at(-1), /si l’élève cale/);
+  assert.ok((await camille.get('/auth/me')).ai.month.count > 5);
 
   app.llm.reply = () => ({ rien: true });
   assert.equal((await camille.call('POST', `/learners/${t}/ai/plan`, {})).status, 502);

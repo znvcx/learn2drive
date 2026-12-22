@@ -1,10 +1,12 @@
 // Une sortie, sur une seule page : ce qu'on travaille, le chrono, le bilan. Le brouillon est gardé à chaque
 // geste, et une sortie finie sans réseau part dès qu'il revient.
 import { store } from '../store.js';
+import { api } from '../api.js';
 import { loadDetail, setDetail } from '../state.js';
-import { $, $$, busy, confirmBox, de, dialog, esc, glyph, icon, levelPicker, steps, tagPicker, toast, today } from '../ui.js';
+import { $, $$, busy, confirmBox, day, de, dialog, esc, glyph, icon, levelPicker, plural, steps, tagPicker, toast, today } from '../ui.js';
 import { queueDrive, sendDrive } from '../outbox.js';
-import { find, lastRemark, norm } from '../learner.js';
+import { celebrate, roadTimer } from '../scene.js';
+import { aiReady, find, lastRemark, nextItems, norm, same, WAIT } from '../learner.js';
 
 const uuid = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
 const clock = (ms) => {
@@ -25,7 +27,7 @@ export async function render(root, id) {
       location.hash = `#/l/${draft.learner}/drive`;
       return undefined;
     }
-    draft = { learner: id, id: uuid(), date: today(), startedAt: null, minutes: '', km: '', tags: [], note: '', items: [...d.focus.planned, ...d.focus.rework.slice(0, 4), ...d.focus.next].slice(0, Math.max(5, d.focus.planned.length)).map((lesson) => ({ lesson, level: null, text: '' })) };
+    draft = { learner: id, id: uuid(), date: today(), startedAt: null, minutes: '', km: '', tags: [], note: '', items: nextItems(d).map((lesson) => ({ lesson, level: null, text: '' })) };
   }
   draft.items = draft.items.filter((it) => find(d, it.lesson));
   let dirty = false;
@@ -44,20 +46,20 @@ export async function render(root, id) {
   const plan = d.advice.find((a) => !a.lesson);
   root.innerHTML = `
     <div class="stack"><a class="crumb" href="#/l/${id}">${icon('back')}Retour</a><h1 class="h1">Sortie ${esc(de(d.learner.name))}</h1></div>
-    <p class="notice">C’est toi, sur le siège passager, qui remplis cette page, et seulement à l’arrêt.</p>
-    <details class="panel" ${d.drives.length < 3 ? 'open' : ''}><summary class="h2">Avant de partir</summary><ul class="stack">${d.country.rules.map((r) => `<li class="check"><input type="checkbox" aria-label="Vérifié"><span>${esc(r)}</span></li>`).join('')}</ul>
+    <details class="panel" ${!d.drives.length ? 'open' : ''}><summary class="h2">Avant de partir</summary><p class="notice">C’est toi, sur le siège passager, qui remplis cette page, et seulement à l’arrêt.</p><ul class="stack">${d.country.rules.map((r) => `<li class="check"><input type="checkbox" aria-label="Vérifié"><span>${esc(r)}</span></li>`).join('')}</ul>
       ${d.country.source ? `<p class="small muted">Source : <a href="${esc(d.country.source.url)}" target="_blank" rel="noopener noreferrer">${esc(d.country.source.label)}</a></p>` : ''}</details>
     ${forgot ? '<p class="notice">Le chrono était resté en marche. Indique la durée toi-même, dans le bilan.</p>' : ''}
-    <div class="stack" style="gap:.6rem"><div class="timer"><b data-clock>0:00</b><button type="button" class="btn" data-timer></button></div><p class="muted small" data-hint></p></div>
+    <div class="stack" style="gap:.6rem">${roadTimer('<b data-clock>0:00</b><button type="button" class="btn" data-timer></button>')}<p class="muted small" data-hint></p></div>
     ${plan ? `<details class="panel"><summary class="h2">Le déroulé préparé par l’IA</summary><ul class="stack">${plan.exercises.map((x) => `<li><b>${esc(x.title)}</b><p style="white-space:pre-line">${esc(x.how)}</p></li>`).join('')}</ul></details>` : ''}
     <form class="stack" style="gap:2rem">
-      <section class="stack"><h2 class="h2">Ce qu’on travaille</h2><ul class="work"></ul><div><button type="button" class="btn" data-add>${icon('plus')}Ajouter une leçon</button></div></section>
-      <section class="stack"><h2 class="h2">Le bilan</h2>
-        <div class="fields"><label class="field"><span>Date</span><input type="date" name="date" max="${today()}" required value="${esc(draft.date)}"></label>
-          <label class="field"><span>Durée (minutes)</span><input name="minutes" inputmode="numeric" value="${esc(draft.minutes)}" placeholder="45"></label>
+      <section class="stack" data-work><h2 class="h2">Ce qu’on travaille</h2><ul class="work"></ul><div><button type="button" class="btn" data-add>${icon('plus')}Ajouter une leçon</button></div></section>
+      <section class="stack"><h2 class="h2">À l’arrivée</h2>
+        <div class="tell"><label class="field"><span>Raconte la sortie</span><textarea name="note" maxlength="3000" placeholder="18 km sous la pluie. Les démarrages en côte passent bien, mais l’angle mort est encore oublié en reculant.">${esc(draft.note)}</textarea></label>
+          <div class="spread"><small>${esc(d.learner.name)} lira ce bilan et tes remarques.</small><button type="button" class="btn btn-sm" data-read>${icon('spark')}Remplir le reste avec l’IA</button></div><p class="muted small" data-wait role="status" hidden>${WAIT}</p></div>
+        <div class="fields"><label class="field"><span>Durée (minutes)</span><input name="minutes" inputmode="numeric" value="${esc(draft.minutes)}" placeholder="45"></label>
           <label class="field"><span>Kilomètres</span><input name="km" inputmode="decimal" value="${esc(draft.km)}" placeholder="18"></label></div>
         ${tagPicker(draft.tags)}
-        <label class="field"><span>Comment ça s’est passé ?</span><textarea name="note" maxlength="3000" placeholder="Commence par ce qui a été réussi.">${esc(draft.note)}</textarea><small>${esc(d.learner.name)} lira ce bilan et tes remarques.</small></label></section>
+        <details><summary class="link" data-day></summary><label class="field"><span>Date de la sortie</span><input type="date" name="date" max="${today()}" value="${esc(draft.date)}"></label></details></section>
       <div class="savebar row"><button class="btn btn-main">Enregistrer la sortie</button><button type="button" class="btn btn-ghost" data-drop>Abandonner</button></div>
     </form>`;
 
@@ -69,15 +71,44 @@ export async function render(root, id) {
         .map((it, i) => {
           const l = find(d, it.lesson);
           const last = lastRemark(d, l.id);
-          return `<li data-i="${i}"><div class="spread"><span class="work-t">${glyph(l.level)}<b class="h2">${esc(l.title)}</b></span><button type="button" class="icon-btn" data-rm aria-label="Retirer ${esc(l.title)}">${icon('x')}</button></div>
+          return `<li data-i="${i}" class="${it.text ? 'noted' : ''}"><div class="spread"><span class="work-t">${glyph(l.level)}<b class="h2">${esc(l.title)}</b></span><button type="button" class="icon-btn" data-rm aria-label="Retirer ${esc(l.title)}">${icon('x')}</button></div>
           ${last && l.level !== 'acquired' ? `<p class="muted">La dernière fois : ${esc(last.text)}</p>` : ''}
           ${l.goal || l.how ? `<details><summary>Relire la fiche</summary>${l.goal ? `<p>${esc(l.goal)}</p>` : ''}${l.how ? steps(l.how) : ''}${l.exercise ? `<p><b>Exercice.</b> ${esc(l.exercise)}</p>` : ''}</details>` : ''}
           ${levelPicker(`level-${i}`, it.level)}
-          <label class="field"><span>Remarque (facultatif)</span><textarea data-text rows="1" maxlength="2000" style="min-height:3rem">${esc(it.text)}</textarea></label></li>`;
+          <label class="field note"><span>Remarque (facultatif)</span><textarea data-text rows="1" maxlength="2000" style="min-height:3rem">${esc(it.text)}</textarea></label></li>`;
         })
         .join('') || '<li class="muted">Aucune leçon choisie. Tu peux aussi enregistrer un simple trajet.</li>';
   };
   paintWork();
+  const paintDay = () => ($('[data-day]', root).textContent = draft.date === today() ? 'Ce n’était pas aujourd’hui ?' : `Sortie du ${day(draft.date)}`);
+  paintDay();
+
+  // Le récit remplit la page ; ce que le parent a déjà saisi n'est jamais remplacé, et rien n'est enregistré ici.
+  $('[data-read]', root).addEventListener('click', (e) => {
+    if (draft.note.trim().length < 10) return fix('note', 'Raconte d’abord la sortie, en une phrase ou deux. Le micro du clavier marche aussi.');
+    if (!aiReady()) return undefined;
+    const wait = $('[data-wait]', root);
+    wait.hidden = false;
+    return busy(e.currentTarget, async () => {
+      const r = await api.post(`/learners/${id}/ai/debrief`, { story: draft.note, lessons: draft.items.map((x) => x.lesson) });
+      // La sortie a pu être enregistrée ou abandonnée pendant l'attente.
+      if (left) return;
+      for (const x of r.lessons) {
+        const it = draft.items.find((y) => y.lesson === x.lesson);
+        if (!it) draft.items.push(x);
+        else Object.assign(it, { level: it.level || x.level, text: it.text || x.text });
+      }
+      if (!String(draft.km).trim() && r.km) form.km.value = draft.km = String(r.km).replace('.', ',');
+      if (!String(draft.minutes).trim() && !draft.startedAt && r.minutes) form.minutes.value = draft.minutes = String(Math.round(r.minutes));
+      draft.tags = [...new Set([...draft.tags, ...r.tags])];
+      $$('[name=tags]', form).forEach((c) => (c.checked = draft.tags.includes(c.value)));
+      save();
+      paintWork();
+      paintTimer();
+      $('[data-work]', root).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      if (!same(r)) toast(`${r.lessons.length ? `${plural(r.lessons.length, 'leçon remplie', 'leçons remplies')}. ` : ''}Vérifie, corrige, puis enregistre.`, { ms: 6500 });
+    }).finally(() => (wait.hidden = true));
+  });
 
   const btn = $('[data-timer]', root);
   const paintClock = () => {
@@ -86,6 +117,7 @@ export async function render(root, id) {
   const paintTimer = () => {
     btn.innerHTML = draft.startedAt ? `${icon('stop')}Arrivés` : `${icon('play')}C’est parti`;
     btn.classList.toggle('btn-go', !draft.startedAt);
+    btn.parentElement.classList.toggle('rolling', !!draft.startedAt);
     $('[data-hint]', root).textContent = !draft.startedAt ? (draft.minutes ? '' : 'Remets le compteur journalier de la voiture à zéro : tu y liras les kilomètres à l’arrivée.') : navigator.wakeLock ? 'L’écran reste allumé tant que le chrono tourne.' : '';
     paintClock();
     stayAwake();
@@ -119,6 +151,7 @@ export async function render(root, id) {
     else {
       // Un brouillon préparé la veille part à la date du jour.
       if (!draft.minutes) form.date.value = draft.date = today();
+      paintDay();
       draft.startedAt = Date.now() - (Number(draft.minutes) || 0) * 60_000;
     }
     save();
@@ -132,7 +165,8 @@ export async function render(root, id) {
       if (e.target.matches('[data-text]')) it.text = e.target.value;
       else it.level = e.target.checked ? e.target.value : null;
     } else {
-      Object.assign(draft, { date: form.date.value, minutes: form.minutes.value, km: form.km.value, note: form.note.value, tags: $$('[name=tags]:checked', form).map((c) => c.value) });
+      Object.assign(draft, { date: form.date.value || today(), minutes: form.minutes.value, km: form.km.value, note: form.note.value, tags: $$('[name=tags]:checked', form).map((c) => c.value) });
+      paintDay();
     }
     save();
   });
@@ -180,11 +214,10 @@ export async function render(root, id) {
     if (wrong(draft.km, 2000)) return fix('km', 'Les kilomètres s’écrivent en chiffres, par exemple 18 ou 18,5.');
     const body = { id: draft.id, date: draft.date, minutes: draft.minutes, km: draft.km, tags: draft.tags, note: draft.note, remarks: draft.items.filter((x) => x.level || x.text.trim()) };
     busy($('.btn-main', form), async () => {
-      const before = d.focus.number;
       try {
         const next = setDetail(await sendDrive(id, body));
-        const now = find(next, next.focus.stage);
-        toast(next.focus.number > before && now ? `Étape terminée. On passe à « ${now.title} ».` : 'Sortie enregistrée.');
+        // Après le changement de page, qui ferme les fenêtres ouvertes.
+        setTimeout(() => celebrate(d, next) || toast('Sortie enregistrée.'), 450);
       } catch (err) {
         if (err.status !== 0) throw err;
         if (!queueDrive(id, body)) throw new Error('Pas de réseau, et cet appareil refuse de garder la sortie. Laisse cette page ouverte et réessaie.');

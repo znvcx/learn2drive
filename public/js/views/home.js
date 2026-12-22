@@ -4,6 +4,7 @@ import { store } from '../store.js';
 import { state, isParent, learnerInfo, loadHome, reboot, setDetail } from '../state.js';
 import { $, busy, daysTo, de, esc, icon, plural, toast } from '../ui.js';
 import { learnerFields, refresh } from '../learner.js';
+import { firstTime, scene } from '../scene.js';
 import * as todayView from './today.js';
 
 export async function render(root) {
@@ -13,15 +14,14 @@ export async function render(root) {
   if (!state.learners.length) return first(root);
   if (state.learners.length === 1) return todayView.render(root, state.learners[0].id);
   const started = learnerInfo(store.get('draft')?.learner);
-  root.innerHTML = `<h1 class="h1">Qui prend le volant ?</h1>
+  root.innerHTML = `${scene(`<h1 class="h1 on-sky">Qui prend le volant ?</h1><div class="kids">${state.learners.map(card).join('')}</div>`, { arrive: firstTime('home') })}
     ${started ? `<p class="notice">La sortie ${esc(de(started.name))} n’est pas enregistrée. <a href="#/l/${esc(started.id)}/drive">Reprendre la sortie</a></p>` : ''}
-    <div class="kids">${state.learners.map(card).join('')}</div>
     <div><button type="button" class="btn" data-add>${icon('plus')}Ajouter un enfant</button></div>`;
   $('[data-add]', root).addEventListener('click', () => first(root, true));
   return undefined;
 }
 
-const card = (l) => `<a class="sign" href="#/l/${esc(l.id)}"><span class="sign-in"><span class="h1">${esc(l.name)}</span>
+const card = (l) => `<a class="sign gantry" href="#/l/${esc(l.id)}"><span class="sign-in"><span class="h1">${esc(l.name)}</span>
   <span><b>${l.focus.stage ? `Étape ${l.focus.number} sur ${l.focus.stages}` : l.stats.lessons ? 'Programme terminé' : 'Programme à créer'}</b>${l.focus.stage ? `<br>${esc(l.focus.stage)}` : ''}</span>
   <span>${l.focus.rework ? plural(l.focus.rework, 'point à retravailler', 'points à retravailler') : l.stats.drives ? 'Rien à retravailler' : 'Pas encore de sortie'}${l.lastDrive ? `<br>Dernière sortie ${ago(l.lastDrive)}` : ''}</span></span></a>`;
 const ago = (d) => {

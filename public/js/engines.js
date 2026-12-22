@@ -2,6 +2,8 @@
 import { api } from './api.js';
 import { esc, icon, $, toast, toastError, confirmBox } from './ui.js';
 
+// Débuts de clé propres à un seul fournisseur. « sk- » tout court est partagé (OpenAI, DeepSeek) : on demande alors.
+const SIGNS = [[/^sk-ant-/, 'anthropic'], [/^sk-or-/, 'openrouter'], [/^sk-proj-/, 'openai'], [/^AIza/, 'gemini'], [/^gsk_/, 'groq'], [/^xai-/, 'xai']];
 const money = (n) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}\u00a0$`;
 /** Tarif en clair, pour un million de jetons. */
 const priceText = (p) => (p.input || p.output ? `Entrée ${money(p.input)}, sortie ${money(p.output)} par million de jetons.` : 'Gratuit.');
@@ -40,13 +42,13 @@ export async function mountEngines(box, { base, onChange = () => {} }) {
 
   const form = (e = null) => {
     const slot = $('.engine-form-slot', box);
-    const provider = e?.provider || 'anthropic';
+    const provider = e?.provider || '';
     slot.innerHTML = `<form class="engine-form panel">
       <h3>${e ? 'Modifier la clé d’IA' : 'Nouvelle clé d’IA'}</h3>
-      <label class="field"><span>Fournisseur</span><select name="provider">${Object.entries(P).map(([k, v]) => `<option value="${k}" ${k === provider ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
-      <label class="field" data-base><span>Adresse du serveur</span><input name="baseUrl" type="url" value="${esc(e?.baseUrl || '')}" autocomplete="off" placeholder="https://mon-serveur.exemple/v1"><small>Saisis l'URL de l’API compatible OpenAI accessible depuis le serveur Learn2Drive. Une adresse locale nécessite <code>ALLOW_PRIVATE_URLS=true</code> sur l’instance.</small></label>
-      <label class="field"><span>Clé API</span><input name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="${e ? `Inchangée (${esc(e.keyHint || '')})` : 'Colle ta clé ici'}">
+      <label class="field"><span>Clé API</span><input name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="${e ? `Inchangée (${esc(e.keyHint || '')})` : 'Colle ta clé ici : le fournisseur se reconnaît tout seul'}">
         <small data-keyurl></small></label>
+      <label class="field"><span>Fournisseur</span><select name="provider" required>${e ? '' : '<option value="">Choisis le fournisseur</option>'}${Object.entries(P).map(([k, v]) => `<option value="${k}" ${k === provider ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
+      <label class="field" data-base><span>Adresse du serveur</span><input name="baseUrl" type="url" value="${esc(e?.baseUrl || '')}" autocomplete="off" placeholder="https://mon-serveur.exemple/v1"><small>Saisis l'URL de l’API compatible OpenAI accessible depuis le serveur Learn2Drive. Une adresse locale nécessite <code>ALLOW_PRIVATE_URLS=true</code> sur l’instance.</small></label>
       <div class="field model-field"><label for="engine-model"><b>Modèle</b></label>
         <input type="search" data-filter placeholder="Filtrer la liste" aria-label="Filtrer les modèles" autocomplete="off" hidden>
         <select id="engine-model" data-select></select>
@@ -118,6 +120,7 @@ export async function mountEngines(box, { base, onChange = () => {} }) {
     /** Demande les modèles au fournisseur dès que la saisie le permet. */
     const load = async () => {
       const provider = f.provider.value;
+      if (!provider) return waiting('Colle d’abord ta clé');
       const p = P[provider];
       const apiKey = f.apiKey.value.trim();
       const baseUrl = f.baseUrl.value.trim();
@@ -150,10 +153,14 @@ export async function mountEngines(box, { base, onChange = () => {} }) {
     };
     const sync = () => {
       const p = P[f.provider.value];
-      $('[data-base]', f).hidden = !p.custom;
+      $('[data-base]', f).hidden = !p?.custom;
       const ku = $('[data-keyurl]', f);
+      if (!p) {
+        ku.textContent = 'Tu la crées sur le site du fournisseur de ton choix.';
+        return load();
+      }
       ku.innerHTML = p.keyUrl ? `Où la trouver : <a href="${esc(p.keyUrl)}" target="_blank" rel="noopener noreferrer">${esc(new URL(p.keyUrl).hostname)}</a>` : p.custom ? 'Facultative pour un serveur local (Ollama, LM Studio).' : '';
-      load();
+      return load();
     };
     let timer;
     const soon = () => {
@@ -167,7 +174,16 @@ export async function mountEngines(box, { base, onChange = () => {} }) {
       byHand = false;
       sync();
     });
-    f.apiKey.addEventListener('input', soon);
+    f.apiKey.addEventListener('input', () => {
+      const key = f.apiKey.value.trim();
+      const found = SIGNS.find(([re]) => re.test(key))?.[1];
+      if (found && P[found] && found !== f.provider.value) {
+        f.provider.value = found;
+        f.model.value = '';
+        byHand = false;
+        sync();
+      } else soon();
+    });
     // Pas pendant la frappe de l'adresse : la clé partirait vers un domaine à moitié écrit.
     f.apiKey.addEventListener('change', load);
     f.baseUrl.addEventListener('change', load);
@@ -208,7 +224,7 @@ export async function mountEngines(box, { base, onChange = () => {} }) {
         btn.disabled = false;
       }
     });
-    f.provider.focus();
+    f.apiKey.focus();
   };
 
   const test = async (id) => {

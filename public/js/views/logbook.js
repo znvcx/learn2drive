@@ -1,8 +1,8 @@
 // Le carnet : toutes les sorties, avec leur bilan et leurs remarques.
 import { api } from '../api.js';
 import { isParent, loadDetail } from '../state.js';
-import { $, busy, confirmBox, day, dialog, duration, esc, icon, km, plural, tagPicker, TAGS, today, toast } from '../ui.js';
-import { apply, isMe, remarksList, wireRemarks } from '../learner.js';
+import { $, busy, confirmBox, day, dialog, duration, esc, glyph, icon, km, plural, tagPicker, TAGS, today, toast } from '../ui.js';
+import { apply, isMe, lessonHref, remarksList, wireRemarks } from '../learner.js';
 
 export async function render(root, id) {
   const d = await loadDetail(id);
@@ -41,16 +41,19 @@ const month = (d, list, p) => {
 };
 
 const entry = (d, x, p) => {
-  const remarks = d.remarks.filter((r) => r.drive === x.id);
+  const all = d.remarks.filter((r) => r.drive === x.id);
+  const remarks = all.filter((r) => r.text);
+  const marks = all.filter((r) => !r.text);
   return `<li data-drive="${esc(x.id)}"><div class="spread"><h3 class="h2">${esc(day(x.date))}</h3>${p ? `<span class="tools"><button type="button" class="icon-btn" data-edit aria-label="Modifier la sortie">${icon('pencil')}</button><button type="button" class="icon-btn" data-del aria-label="Supprimer la sortie">${icon('trash')}</button></span>` : ''}</div>
     <p class="muted">${esc([x.minutes && duration(x.minutes), x.km && km(x.km), ...x.tags.map((t) => TAGS[t].toLowerCase()), x.author && `avec ${x.author}`].filter(Boolean).join(', '))}</p>
-    ${x.note ? `<p class="prose" style="white-space:pre-line">${esc(x.note)}</p>` : ''}${remarks.length ? remarksList(remarks, { d, dated: false }) : ''}</li>`;
+    ${x.note ? `<p class="said">${esc(x.note)}</p>` : ''}${remarks.length ? remarksList(remarks, { d, dated: false }) : ''}
+    ${marks.length ? `<ul class="marks">${marks.map((r) => `<li>${glyph(r.level)}${r.lesson ? `<a href="${lessonHref(d, r.lesson)}">${esc(r.title)}</a>` : esc(r.title)}</li>`).join('')}</ul>` : ''}</li>`;
 };
 
 function edit(x) {
   const box = dialog(
     `<h2 class="h2">Modifier la sortie</h2><form class="stack"><div class="fields"><label class="field"><span>Date</span><input type="date" name="date" max="${today()}" required value="${esc(x.date)}"></label><label class="field"><span>Durée (minutes)</span><input name="minutes" inputmode="numeric" value="${esc(x.minutes ?? '')}"></label><label class="field"><span>Kilomètres</span><input name="km" inputmode="decimal" value="${esc(x.km ?? '')}"></label></div>${tagPicker(x.tags)}
-    <label class="field"><span>Bilan</span><textarea name="note" maxlength="3000">${esc(x.note)}</textarea></label><p class="muted small">Chaque remarque se corrige avec son crayon, dans le carnet.</p><button class="btn btn-main">Enregistrer</button></form>`,
+    <label class="field"><span>Bilan</span><textarea name="note" maxlength="3000">${esc(x.note)}</textarea></label><p class="muted small">Une remarque se corrige avec son crayon, un niveau sur la page de sa leçon.</p><button class="btn btn-main">Enregistrer</button></form>`,
     'Modifier la sortie',
     { keep: true }
   );

@@ -2,7 +2,8 @@
 import { api } from '../api.js';
 import { isParent, loadDetail } from '../state.js';
 import { $, busy, esc, glyph, icon, levelPicker, LEVELS, plural, toast, today } from '../ui.js';
-import { adviceBox, aiReady, apply, childrenOf, find, isMe, lessonBody, lessonForm, lessonHref, pickSuggestions, planLesson, remarksList, removeLesson, WAIT, wireAdvice, wireRemarks } from '../learner.js';
+import { celebrate } from '../scene.js';
+import { adviceBox, aiReady, apply, childrenOf, find, isMe, lessonBody, lessonForm, lessonHref, pickSuggestions, planLesson, remarksList, removeLesson, same, WAIT, wireAdvice, wireRemarks } from '../learner.js';
 
 export async function render(root, id, lessonId) {
   const d = await loadDetail(id);
@@ -51,11 +52,9 @@ export async function render(root, id, lessonId) {
     const f = Object.fromEntries(new FormData(e.currentTarget));
     if (!f.level && !f.text.trim()) return toast(l.leaf ? 'Choisis un niveau ou écris une remarque.' : 'Écris une remarque.');
     busy($('.btn-main', e.currentTarget), async () => {
-      const before = d.focus.number;
       const next = await api.post(`/lessons/${l.id}/remarks`, { ...f, date: today() });
       apply(next);
-      const now = find(next, next.focus.stage);
-      toast(next.focus.number > before && now ? `Étape terminée. On passe à « ${now.title} ».` : 'Enregistré.');
+      if (!celebrate(d, next)) toast('Enregistré.');
     });
   });
   $('[data-plan]', root)?.addEventListener('click', (e) =>
@@ -74,8 +73,10 @@ export async function render(root, id, lessonId) {
   };
   $('[data-detail]', root)?.addEventListener('click', (e) =>
     ai(e.currentTarget, async () => {
-      const { suggestions } = await api.post(`/lessons/${l.id}/ai/detail`);
+      const r = await api.post(`/lessons/${l.id}/ai/detail`);
+      const { suggestions } = r;
       pickSuggestions(d, suggestions, plural(suggestions.length, l.depth ? 'sous-leçon proposée' : 'leçon proposée', l.depth ? 'sous-leçons proposées' : 'leçons proposées'));
+      same(r);
     })
   );
   $('[data-advise]', root).addEventListener('click', (e) =>
@@ -83,6 +84,7 @@ export async function render(root, id, lessonId) {
       const next = await api.post(`/lessons/${l.id}/ai/advice`);
       // La personne a pu changer de page pendant l'attente : on ne redessine que celle-ci.
       if (root.isConnected) apply(next);
+      same(next);
       setTimeout(() => $('.advice')?.scrollIntoView({ behavior: 'smooth' }), 300);
     })
   );

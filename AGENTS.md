@@ -12,13 +12,15 @@ Application web familiale pour transmettre la conduite **pratique**. La théorie
 - `src/data/program.js` : programme intégré. `src/data/countries.js` : règles par pays, avec source et date de vérification (`CHECKED`).
 - `src/services/learners.js` : suivi, arbre des leçons, étape en cours. `ai.js` : les demandes à l'IA. `engines.js` : clés et quotas. `families.js` : membres et invitations.
 - `src/llm/` : les fournisseurs. `@anthropic-ai/sdk` pour Claude, `fetch` pour les autres.
-- `public/js/views/` : une vue par page, qui exporte `render(root, ...args)` et peut renvoyer une fonction de nettoyage. `learner.js` : morceaux communs au suivi. `outbox.js` : sorties en attente de réseau. `store.js` : tout ce que l'appareil garde.
+- `public/js/views/` : une vue par page, qui exporte `render(root, ...args)` et peut renvoyer une fonction de nettoyage. `learner.js` : morceaux communs au suivi. `scene.js` : la vue à travers le pare-brise (accueil, connexion, chrono, étape franchie). `outbox.js` : sorties en attente de réseau. `store.js` : tout ce que l'appareil garde.
 
 ## Règles à ne pas casser
 - **L'enfant ne modifie rien.** Le contrôle est sur le serveur ; toute nouvelle route d'écriture s'ajoute à la liste du test « lecture seule ».
 - **Une famille ne voit jamais une autre.** Toujours passer par `learnerFor` / `lessonFor`, jamais par un identifiant brut.
 - **Trois niveaux au plus** : étape, leçon, sous-leçon. Le niveau d'une leçon est celui de sa dernière remarque qui en porte un ; il n'est pas stocké.
 - **L'IA propose, le parent valide.** Rien n'entre au programme sans clic. Le prénom de l'enfant ne part jamais chez un fournisseur (`masker`).
+- **Aucun jeton gaspillé** : l'IA n'est appelée que sur un geste du parent, une demande par appel, sans historique renvoyé. Toute nouvelle demande passe par `ask`, qui reprend la réponse déjà payée si rien n'a changé ; `keep()` seulement une fois la réponse jugée utilisable.
+- **Le réseau peut se figer** : une lecture gardée sur l'appareil et l'envoi d'une sortie ont un délai (`api.js`, `outbox.js`, `sw.js`). Pas de délai sur ce qui ne se renvoie pas sans doublon.
 - **Une sortie est renvoyée sans doublon** : son identifiant est choisi sur l'appareil.
 - Toute écriture exige l'en-tête `x-learn2drive`. Pas de script dans le HTML (CSP). Toute valeur affichée passe par `esc()`.
 - Adresses relatives partout : l'application vit aussi dans un sous-dossier. Un nouveau fichier de `public/js` s'ajoute à la liste de `public/sw.js`.
@@ -26,7 +28,7 @@ Application web familiale pour transmettre la conduite **pratique**. La théorie
 
 ## Écriture et design
 - Français, tutoiement, phrases courtes, pas d'emoji ni de tiret cadratin. Dire « l'élève » dans les fiches, sans supposer « il » ou « elle ».
-- Le design vient de la signalisation : un seul panneau bleu par page, la route pour l'avancement, le jaune réservé à « Démarrer une sortie » et à ce qui est à retravailler. Un niveau a toujours une forme et un nom, jamais la couleur seule.
+- Le design vient de la signalisation : un seul panneau bleu par page (sauf le choix de l'enfant), suspendu au-dessus de la route sur l'accueil. L'arrivée en voiture est la seule animation qui part toute seule, une fois, jamais si les animations sont réduites. La route pour l'avancement, le jaune réservé à « Démarrer une sortie » et à ce qui est à retravailler. Un niveau a toujours une forme et un nom, jamais la couleur seule.
 
 ## Nouveautés et versions
 - Chaque commit `feat` ou `fix` contient une entrée de `public/changelog.json` : `node scripts/changelog.mjs "Résumé simple"`, écrite pour les utilisateurs. `.githooks/commit-msg` le vérifie (`git config core.hooksPath .githooks`).

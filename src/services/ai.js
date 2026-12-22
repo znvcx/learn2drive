@@ -1,10 +1,11 @@
 // Ce que l'IA fait ici : proposer un programme, le compléter, analyser les remarques, préparer une sortie.
 // Le prénom de l'enfant ne part jamais chez le fournisseur. Rien n'entre dans le programme sans l'accord d'un parent.
-import { q, uuid } from '../db/index.js';
+import { q, uuid, now } from '../db/index.js';
+import { sha256 } from '../lib/crypto.js';
 import { HttpError, cleanText } from '../lib/util.js';
 import { COUNTRIES } from '../data/countries.js';
 import { callChain, enginesFor } from './engines.js';
-import { detail } from './learners.js';
+import { detail, TAGS } from './learners.js';
 
 const LEVEL = { todo: 'pas encore vu', rework: 'à retravailler', progress: 'en progrès', acquired: 'acquis' };
 
@@ -50,7 +51,24 @@ function context(l) {
 
 const remarkLines = (list, mask) => list.map((r) => `- ${r.date}, ${mask(r.title, 100)}${r.level ? `, ${LEVEL[r.level]}` : ''}${r.text ? ` : """${mask(r.text)}"""` : ''}`).join('\n') || '- aucune';
 
-async function ask(user, kind, request) {
+const KEEP_DAYS = 30;
+/**
+ * Pose une question à l'IA, ou reprend la réponse déjà payée si rien n'a changé depuis.
+ * Renvoie { data, reused, keep } : keep() garde la réponse, une fois vérifié qu'elle est utilisable.
+ */
+async function ask(user, l, kind, request) {
+  const key = sha256(`${l.id}\n${kind}\n${SYSTEM}\n${request.prompt}`);
+  const known = q.one('SELECT content FROM ai_cache WHERE key = ? AND created_at > ?', key, now(-KEEP_DAYS * 86_400_000));
+  if (known) return { data: JSON.parse(known.content), reused: true, keep() {} };
+  const data = await call(user, kind, request);
+  const keep = () => {
+    q.run('DELETE FROM ai_cache WHERE created_at <= ?', now(-KEEP_DAYS * 86_400_000));
+    q.run('INSERT OR REPLACE INTO ai_cache (key, learner_id, content) SELECT ?, id, ? FROM learners WHERE id = ?', key, JSON.stringify(data), l.id);
+  };
+  return { data, reused: false, keep };
+}
+
+async function call(user, kind, request) {
   const { chain, instance, reason } = enginesFor(user);
   if (!chain.length) {
     throw new HttpError(409, {
@@ -86,7 +104,7 @@ const need = (ok) => {
 export async function proposePlan(user, l, body) {
   const { base, mask } = context(l);
   const wish = mask(body.wish, 1500);
-  const data = await ask(user, 'plan', {
+  const { data, reused, keep } = await ask(user, l, 'plan', {
     prompt: `${base}\n\nÉcris un programme d'apprentissage pratique complet, de l'installation au volant jusqu'à une conduite autonome et prête pour l'examen.
 Huit à douze étapes, dans l'ordre où on les travaille, avec trois à sept leçons chacune.${wish ? `\nSouhaits du parent : """${wish}"""` : ''}
 ${CARD_HELP} Reste bref dans chaque champ.
@@ -97,7 +115,8 @@ Forme : {"stages": [{"title": "...", "goal": "...", "lessons": [{"title": "...",
   });
   const stages = list(data.stages, 20).map((s) => ({ title: cleanText(s?.title, 100), goal: text(s?.goal, 400), lessons: cards(s?.lessons, 15) })).filter((s) => s.title && s.lessons.length);
   need(stages.length);
-  return { stages };
+  keep();
+  return { stages, reused };
 }
 
 /** Des ajouts au programme actuel, chacun rattaché à une étape existante ou nouvelle. */
@@ -105,8 +124,8 @@ export async function improvePlan(user, l, body) {
   const { d, base, outline, mask } = context(l);
   const wish = mask(body.wish, 1500);
   const stages = d.lessons.filter((x) => x.depth === 0);
-  const data = await ask(user, 'improve', {
-    prompt: `${base}\n\nProgramme actuel :\n${outline || '(vide)'}\n\nDernières remarques :\n${remarkLines(d.remarks.slice(0, 25), mask)}
+  const { data, reused, keep } = await ask(user, l, 'improve', {
+    prompt: `${base}\n\nProgramme actuel :\n${outline || '(vide)'}\n\nDernières remarques :\n${remarkLines(d.remarks.slice(0, 15), mask)}
 ${wish ? `\nDemande du parent : """${wish}"""\n` : ''}
 Propose trois à huit leçons qui manquent vraiment à ce programme ou que les remarques rendent utiles. Ne répète rien de ce qui existe déjà.
 ${CARD_HELP}
@@ -120,7 +139,8 @@ Forme : {"suggestions": [{"stage": 1, "why": "...", "title": "...", "goal": "...
     .map((x) => ({ ...card(x), why: text(x?.why, 300), parent: stages[Number(x?.stage) - 1]?.id || null }))
     .filter((x) => x.title);
   need(suggestions.length);
-  return { suggestions };
+  keep();
+  return { suggestions, reused };
 }
 
 /** Découpe une étape ou une leçon en sous-leçons. */
@@ -128,7 +148,7 @@ export async function detailLesson(user, l, lesson) {
   const { d, base, mask } = context(l);
   const me = d.lessons.find((x) => x.id === lesson.uuid);
   const children = d.lessons.filter((x) => x.parent === me.id).map((x) => `- ${mask(x.title, 100)}`).join('\n');
-  const data = await ask(user, 'detail', {
+  const { data, reused, keep } = await ask(user, l, 'detail', {
     prompt: `${base}\n\nDécoupe cette leçon en deux à six sous-leçons progressives, du plus simple au plus exigeant.
 Leçon : """${mask(me.title, 100)}"""\nObjectif : """${mask(me.goal)}"""\nDéroulé actuel : """${mask(me.how, 1500)}"""
 Sous-leçons déjà présentes, à ne pas répéter :\n${children || '- aucune'}
@@ -140,7 +160,8 @@ Forme : {"lessons": [{"title": "...", "goal": "...", "how": "...", "exercise": "
   });
   const suggestions = cards(data.lessons, 8);
   need(suggestions.length);
-  return { suggestions: suggestions.map((x) => ({ ...x, parent: me.id })) };
+  keep();
+  return { suggestions: suggestions.map((x) => ({ ...x, parent: me.id })), reused };
 }
 
 const ADVICE = obj({ summary: S, advice: arr(S), goals: arr(S), exercises: arr(obj({ title: S, how: S, success: S })) });
@@ -164,17 +185,19 @@ export async function adviseLesson(user, l, lesson) {
   const ids = new Set([lesson.uuid]);
   for (const x of d.lessons) if (ids.has(x.parent)) ids.add(x.id);
   const remarks = d.remarks.filter((r) => ids.has(r.lesson));
-  const data = await ask(user, 'advice', {
+  const { data, reused, keep } = await ask(user, l, 'advice', {
     prompt: `${base}\n\nLeçon : """${mask(lesson.title, 100)}""" (${LEVEL[lesson.level]})\nObjectif : """${mask(lesson.goal)}"""\nExercice prévu : """${mask(lesson.exercise)}"""
-Remarques, de la plus récente à la plus ancienne :\n${remarkLines(remarks.slice(0, 30), mask)}
+Remarques, de la plus récente à la plus ancienne :\n${remarkLines(remarks.slice(0, 12), mask)}
 
 Analyse ces remarques : qu'est-ce qui bloque probablement, et pourquoi ? Donne deux à quatre conseils au parent, un à trois objectifs pour la prochaine fois, et deux ou trois exercices ciblés différents de celui prévu. S'il n'y a pas de remarque, aide à bien commencer cette leçon.
 ${ADVICE_FORM}`,
     schema: ADVICE,
     maxTokens: 3000,
-    effort: 'medium',
+    effort: 'low',
   });
   saveAdvice(l, lesson.id, data);
+  keep();
+  return { reused };
 }
 
 /** Prépare la prochaine sortie, selon le temps disponible et ce qui reste à travailler. */
@@ -184,16 +207,78 @@ export async function prepareDrive(user, l, body) {
   const names = (ids) => ids.map((id) => `- ${mask(by.get(id).title, 100)} : ${mask(by.get(id).goal, 300)}`).join('\n') || '- rien';
   const minutes = Math.min(240, Math.max(15, Number(body.minutes) || 45));
   const last = d.drives.slice(0, 3).map((x) => `- ${x.date}, ${x.minutes ?? '?'} min, ${x.km ?? '?'} km${x.note ? ` : """${mask(x.note)}"""` : ''}`).join('\n');
-  const data = await ask(user, 'outing', {
+  const { data, reused, keep } = await ask(user, l, 'outing', {
     prompt: `${base}\n\nPrépare la prochaine sortie : ${minutes} minutes.${body.wish ? `\nPrécisions du parent : """${mask(body.wish, 500)}"""` : ''}
 ${d.focus.planned.length ? `Choisi par le parent pour cette sortie, à travailler en premier :\n${names(d.focus.planned.slice(0, 6))}\n` : ''}À retravailler en priorité :\n${names(d.focus.rework.slice(0, 6))}\nEnsuite, dans l'étape en cours :\n${names(d.focus.next)}
-Dernières sorties :\n${last || '- aucune'}\nDernières remarques :\n${remarkLines(d.remarks.slice(0, 15), mask)}
+Dernières sorties :\n${last || '- aucune'}\nDernières remarques :\n${remarkLines(d.remarks.slice(0, 10), mask)}
 
 Donne un déroulé réaliste qui tient dans ce temps : un échauffement facile, le travail principal, une fin sur une réussite. Dans "exercises", un élément par moment de la sortie, avec sa durée au début de "how". Dans "goals", au plus trois objectifs.
 ${ADVICE_FORM}`,
     schema: ADVICE,
     maxTokens: 3000,
-    effort: 'medium',
+    effort: 'low',
   });
   saveAdvice(l, null, data);
+  keep();
+  return { reused };
+}
+
+/**
+ * Le parent raconte la sortie, l'IA range : niveaux, remarques, kilomètres, conditions. Rien n'est enregistré ici,
+ * le formulaire se remplit et le parent valide. `lessons` : ce qui était prévu, gardé d'office si le programme est très long.
+ */
+export async function readDebrief(user, l, body) {
+  const d = detail(l);
+  const mask = masker(l.name);
+  const story = mask(body.story, 3000);
+  if (story.length < 10) throw new HttpError(400, 'Raconte d’abord la sortie, en une phrase ou deux.');
+  const wanted = new Set(Array.isArray(body.lessons) ? body.lessons.map(String) : []);
+  const leaves = d.lessons.filter((x) => x.leaf);
+  // Dans l'ordre du programme : le même récit donne ainsi la même demande, donc un seul appel payé.
+  const candidates = leaves.length <= 150 ? leaves : [...leaves.filter((x) => wanted.has(x.id)), ...leaves.filter((x) => !wanted.has(x.id))].slice(0, 150);
+  const { data, reused, keep } = await ask(user, l, 'debrief', {
+    prompt: `Un parent raconte une sortie en voiture avec l'élève. Range ce qu'il dit, sans rien inventer.
+Récit : """${story}"""
+
+Leçons du programme :
+${candidates.map((x, i) => `${i + 1}. ${mask(x.title, 100)}`).join('\n')}
+
+"lessons" : seulement les leçons dont le récit parle clairement. "n" : son numéro. "level" : "rework" si cela a posé problème, "progress" si c'est mieux mais pas encore sûr, "acquired" seulement si le récit dit que c'est maîtrisé. "text" : ce que le parent en dit, en une phrase courte, ou "" s'il n'y a rien de plus que le niveau.
+"km" et "minutes" : 0 si le récit ne les donne pas. "tags" : parmi ${Object.keys(TAGS).join(', ')}.
+Forme : {"lessons": [{"n": 1, "level": "rework", "text": "..."}], "km": 0, "minutes": 0, "tags": []}`,
+    schema: obj({ lessons: arr(obj({ n: { type: 'integer' }, level: { type: 'string', enum: ['rework', 'progress', 'acquired'] }, text: S })), km: { type: 'number' }, minutes: { type: 'number' }, tags: arr({ type: 'string', enum: Object.keys(TAGS) }) }),
+    maxTokens: 1500,
+    effort: 'low',
+  });
+  const seen = new Set();
+  const lessons = list(data.lessons, 20)
+    .map((x) => ({ lesson: candidates[Number(x?.n) - 1]?.id, level: ['rework', 'progress', 'acquired'].includes(x?.level) ? x.level : null, text: text(x?.text, 600) }))
+    .filter((x) => x.lesson && (x.level || x.text) && !seen.has(x.lesson) && seen.add(x.lesson));
+  const number = (v, max) => (Number(v) > 0 && Number(v) <= max ? Number(v) : null);
+  const out = { lessons, km: number(data.km, 2000), minutes: number(data.minutes, 1440), tags: Object.keys(TAGS).filter((t) => list(data.tags, 10).includes(t)) };
+  if (!lessons.length && !out.km && !out.minutes && !out.tags.length) throw new HttpError(502, 'L’IA n’a rien reconnu dans ce récit. Nomme les exercices que vous avez faits.');
+  keep();
+  return { ...out, reused };
+}
+
+/** Une question du parent, avec ce que l'on sait de l'élève. Une réponse courte, sans conversation à renvoyer à chaque fois. */
+export async function answer(user, l, body) {
+  const { d, base, mask } = context(l);
+  const question = mask(body.wish, 600);
+  if (question.length < 5) throw new HttpError(400, 'Écris ta question.');
+  const stage = d.lessons.find((x) => x.id === d.focus.stage);
+  const { data, reused, keep } = await ask(user, l, 'question', {
+    prompt: `${base}\nÉtape en cours : ${stage ? mask(stage.title, 100) : 'programme terminé'}.\nRemarques récentes :\n${remarkLines(d.remarks.filter((r) => r.text).slice(0, 6), mask)}
+
+Question du parent : """${question}"""
+Réponds à cette question seulement, pour la conduite pratique et l'accompagnement. Si elle porte sur une règle officielle dont tu n'es pas sûr, dis-le et renvoie au site officiel. Hors de ce sujet, dis-le en une phrase.
+Forme : {"answer": "deux à quatre phrases", "steps": ["geste ou exercice concret, trois au plus, ou liste vide"]}`,
+    schema: obj({ answer: S, steps: arr(S) }),
+    maxTokens: 900,
+    effort: 'low',
+  });
+  const out = { answer: text(data.answer, 1500), steps: lines(data.steps, 5, 400) };
+  need(out.answer);
+  keep();
+  return { ...out, reused };
 }

@@ -196,6 +196,10 @@ export function recordUsage({ userId, engine, kind, usage, instance }) {
 /** Appels à l'IA faits aujourd'hui (UTC) par une personne sur les moteurs de l'instance. */
 export const usedToday = (userId) => q.one("SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND instance_ai = 1 AND kind <> 'test' AND created_at >= date('now')", userId).n;
 
+/** Ce que la famille a demandé à l'IA ce mois-ci. cost : null si aucun tarif n'est connu. */
+export const familyUsage = (familyId) =>
+  q.one("SELECT COUNT(*) AS count, SUM(cost) AS cost FROM usage WHERE user_id IN (SELECT id FROM users WHERE family_id = ?) AND kind <> 'test' AND created_at >= date('now', 'start of month')", familyId);
+
 export const instanceSpendThisMonth = () => q.one("SELECT COALESCE(SUM(cost), 0) AS c FROM usage WHERE instance_ai = 1 AND created_at >= date('now', 'start of month')").c;
 
 /**

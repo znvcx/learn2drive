@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { isParent, loadDetail } from '../state.js';
 import { $, $$, busy, confirmBox, esc, glyph, icon, plural, toast } from '../ui.js';
-import { apply, askAI, childrenOf, find, isMe, leavesOf, lessonForm, lessonHref, norm, pickSuggestions, proposePlan, removeLesson } from '../learner.js';
+import { apply, askAI, childrenOf, find, isMe, leavesOf, lessonForm, lessonHref, norm, pickSuggestions, proposePlan, removeLesson, same } from '../learner.js';
 
 let editing = false;
 const opened = new Map(); // enfant → étapes ouvertes
@@ -28,8 +28,7 @@ export async function render(root, id) {
 
   root.innerHTML = `
     <div class="stack"><div class="spread"><h1 class="h1">Le programme</h1>
-      ${isParent() ? `<div class="row"><button type="button" class="btn" data-ai>${icon('spark')}Améliorer avec l’IA</button><button type="button" class="btn ${edit ? 'btn-main' : ''}" data-toggle>${edit ? `${icon('check')}Terminer` : `${icon('pencil')}Modifier`}</button></div>` : ''}</div>
-      <p class="muted">${isMe() ? 'Touche une leçon pour lire la fiche et les remarques.' : 'Touche une leçon pour lire la fiche, donner un niveau ou écrire une remarque. Rien ne t’oblige à suivre l’ordre.'}</p>
+      ${isParent() ? `<div class="row"><button type="button" class="btn btn-sm" data-ai>${icon('spark')}Compléter avec l’IA</button><button type="button" class="btn btn-sm ${edit ? 'btn-main' : ''}" data-toggle>${edit ? `${icon('check')}Terminer` : `${icon('pencil')}Modifier`}</button></div>` : ''}</div>
       <input type="search" data-search placeholder="Chercher : rond-point, créneau…" aria-label="Chercher une leçon"><p class="muted" data-none role="status" hidden>Aucune leçon ne correspond.</p></div>
     <ol class="road ${edit ? 'editing' : ''}">${stages
       .map((s, i) => {
@@ -107,8 +106,11 @@ function improve(d) {
     placeholder: 'Ajoute de quoi gagner en confiance sur les ronds-points à deux voies.',
     button: 'Proposer des leçons',
     run: async ({ wish }) => {
-      const { suggestions } = await api.post(`/learners/${d.learner.id}/ai/improve`, { wish });
-      return () => pickSuggestions(d, suggestions, `${plural(suggestions.length, 'proposition')} de l’IA`);
+      const r = await api.post(`/learners/${d.learner.id}/ai/improve`, { wish });
+      return () => {
+        pickSuggestions(d, r.suggestions, `${plural(r.suggestions.length, 'proposition')} de l’IA`);
+        same(r);
+      };
     },
   });
 }

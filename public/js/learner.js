@@ -14,6 +14,13 @@ export const lessonHref = (d, id) => `#/l/${d.learner.id}/lesson/${id}`;
 export const find = (d, id) => d.lessons.find((l) => l.id === id);
 export const childrenOf = (d, id) => d.lessons.filter((l) => l.parent === id);
 export const leavesOf = (d, stage) => d.lessons.filter((l) => l.stage === stage && l.leaf);
+/** Ce qu'on travaille à la prochaine sortie : le panneau de l'accueil et la page de sortie montrent la même liste. */
+export const nextItems = ({ focus: f }) => [...f.planned, ...f.rework.slice(0, 4), ...f.next].slice(0, Math.max(5, f.planned.length));
+/** Prévient quand l'IA n'a pas été rappelée. Renvoie vrai dans ce cas. */
+export const same = (r) => {
+  if (r.reused) toast('Rien de nouveau depuis la dernière fois : c’est la même réponse, sans nouvel appel payant.', { ms: 6500 });
+  return !!r.reused;
+};
 /** Choisit une leçon pour la prochaine sortie, ou la retire. */
 export const planLesson = (l, on) => api.post(`/lessons/${l.id}/plan`, { on });
 export const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('’', "'");
@@ -187,8 +194,11 @@ export function proposePlan(d) {
     placeholder: 'Nous avons une voiture diesel. Nous habitons à la campagne et préparons l’examen pour juin.',
     button: 'Écrire le programme',
     run: async ({ wish }) => {
-      const { stages } = await api.post(`/learners/${d.learner.id}/ai/plan`, { wish });
-      return () => previewPlan(d, stages);
+      const r = await api.post(`/learners/${d.learner.id}/ai/plan`, { wish });
+      return () => {
+        previewPlan(d, r.stages);
+        same(r);
+      };
     },
   });
 }

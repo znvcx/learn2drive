@@ -151,6 +151,15 @@ CREATE TABLE IF NOT EXISTS advice (
 );
 CREATE INDEX IF NOT EXISTS advice_learner ON advice (learner_id);
 
+-- Réponses de l'IA déjà payées : la même demande, sans rien de nouveau, ne repart pas chez le fournisseur.
+CREATE TABLE IF NOT EXISTS ai_cache (
+  key        TEXT PRIMARY KEY,
+  learner_id INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  content    TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ai_cache_learner ON ai_cache (learner_id);
+
 -- Lien pour rejoindre une famille : un autre parent, ou l'enfant désigné par learner_id.
 CREATE TABLE IF NOT EXISTS invites (
   token_hash TEXT PRIMARY KEY,

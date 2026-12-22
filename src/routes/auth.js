@@ -7,7 +7,7 @@ import { createSession, destroySession, rateLimit, requireAuth } from '../lib/au
 import { HttpError, cleanText } from '../lib/util.js';
 import { checkNewPassword, EMAIL_RE } from '../lib/password.js';
 import { getSetting } from '../services/settings.js';
-import { enginesFor, usedToday } from '../services/engines.js';
+import { enginesFor, familyUsage, usedToday } from '../services/engines.js';
 import { createFamily, findInvite, acceptInvite } from '../services/families.js';
 
 export const router = Router();
@@ -26,7 +26,7 @@ export function mePayload(userId) {
   return {
     user: { id: u.uuid, login: u.login, name: u.name, role: u.role, kind: u.kind, hasFamily: !!u.family_id, hasPassword: !!u.password_hash, sso: !!u.sso_user },
     portal: u.sso_user ? config.sso.portal || null : null,
-    ai: { available: engines.chain.length > 0, instance: !!engines.instance, reason: engines.reason, quota: engines.instance && u.role !== 'admin' && quota > 0 ? { limit: quota, used: usedToday(u.id) } : null },
+    ai: { available: engines.chain.length > 0, instance: !!engines.instance, reason: engines.reason, month: parent && u.family_id ? familyUsage(u.family_id) : null, quota: engines.instance && u.role !== 'admin' && quota > 0 ? { limit: quota, used: usedToday(u.id) } : null },
   };
 }
 

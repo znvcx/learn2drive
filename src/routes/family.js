@@ -164,17 +164,17 @@ const aiLimit = (req, _res, next) => {
 router.post('/learners/:id/ai/plan', aiLimit, async (req, res) => res.json(await ai.proposePlan(req.user, learner(req), req.body)));
 router.post('/learners/:id/ai/improve', aiLimit, async (req, res) => res.json(await ai.improvePlan(req.user, learner(req), req.body)));
 router.post('/learners/:id/ai/outing', aiLimit, async (req, res) => {
-  await ai.prepareDrive(req.user, learner(req), req.body);
-  send(req, res, req.params.id);
+  send(req, res, req.params.id, await ai.prepareDrive(req.user, learner(req), req.body));
 });
+router.post('/learners/:id/ai/debrief', aiLimit, async (req, res) => res.json(await ai.readDebrief(req.user, learner(req), req.body)));
+router.post('/learners/:id/ai/ask', aiLimit, async (req, res) => res.json(await ai.answer(req.user, learner(req), req.body)));
 router.post('/lessons/:id/ai/detail', aiLimit, async (req, res) => {
   const row = L.lessonFor(req.user, req.params.id);
   res.json(await ai.detailLesson(req.user, L.learnerFor(req.user, row.learner_uuid), row));
 });
 router.post('/lessons/:id/ai/advice', aiLimit, async (req, res) => {
   const row = L.lessonFor(req.user, req.params.id);
-  await ai.adviseLesson(req.user, L.learnerFor(req.user, row.learner_uuid), row);
-  send(req, res, row.learner_uuid);
+  send(req, res, row.learner_uuid, await ai.adviseLesson(req.user, L.learnerFor(req.user, row.learner_uuid), row));
 });
 router.delete('/advice/:id', (req, res) => {
   const row = q.one('SELECT a.id, l.uuid FROM advice a JOIN learners l ON l.id = a.learner_id WHERE a.uuid = ? AND l.family_id = ?', req.params.id, req.user.family_id);
