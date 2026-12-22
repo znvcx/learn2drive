@@ -1,0 +1,19 @@
+# Exemple Docker Compose. Copie-le en compose.yaml, ajuste, puis : docker compose up -d
+services:
+  learn2drive:
+    build: .
+    restart: unless-stopped
+    ports:
+      # Accessible depuis cette machine seulement ; mets un proxy HTTPS (Caddy, nginx, Traefik) devant.
+      - "127.0.0.1:3300:3300"
+    environment:
+      # Code à saisir pour devenir administrateur en créant le premier compte.
+      SETUP_CODE: "change-moi"
+      # Derrière un proxy HTTPS :
+      # SECURE_COOKIES: "true"
+      # Pour une seule famille, une fois ton compte créé, ferme les inscriptions dans l'administration.
+    volumes:
+      - learn2drive-data:/data
+
+volumes:
+  learn2drive-data:

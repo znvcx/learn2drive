@@ -1,0 +1,159 @@
+-- Une famille : ses parents, ses enfants, leurs programmes. Rien ne se voit d'une famille à l'autre.
+CREATE TABLE IF NOT EXISTS families (
+  id         INTEGER PRIMARY KEY,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- login : adresse e-mail (parent) ou identifiant simple (enfant). kind : ce que la personne peut faire dans sa famille.
+CREATE TABLE IF NOT EXISTS users (
+  id            INTEGER PRIMARY KEY,
+  uuid          TEXT NOT NULL UNIQUE,
+  login         TEXT NOT NULL UNIQUE,
+  name          TEXT NOT NULL,
+  password_hash TEXT NOT NULL DEFAULT '',
+  role          TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+  kind          TEXT NOT NULL DEFAULT 'parent' CHECK (kind IN ('parent', 'learner')),
+  family_id     INTEGER REFERENCES families(id) ON DELETE SET NULL,
+  sso_user      TEXT UNIQUE,
+  disabled      INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  last_seen_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS users_family ON users (family_id);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash   TEXT PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at   TEXT NOT NULL,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  device       TEXT NOT NULL DEFAULT '',
+  via          TEXT NOT NULL DEFAULT 'password',
+  last_used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
+
+CREATE TABLE IF NOT EXISTS reset_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+
+-- user_id NULL : moteur de l'instance, réglé par l'administration.
+CREATE TABLE IF NOT EXISTS ai_engines (
+  id            INTEGER PRIMARY KEY,
+  uuid          TEXT NOT NULL UNIQUE,
+  user_id       INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  provider      TEXT NOT NULL,
+  model         TEXT NOT NULL,
+  label         TEXT,
+  api_key_enc   TEXT,
+  key_hint      TEXT,
+  base_url      TEXT,
+  is_default    INTEGER NOT NULL DEFAULT 0,
+  status        TEXT NOT NULL DEFAULT 'ok',
+  last_error    TEXT,
+  last_error_at TEXT,
+  price_in      REAL,
+  price_out     REAL,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ai_engines_user ON ai_engines (user_id);
+
+CREATE TABLE IF NOT EXISTS usage (
+  id          INTEGER PRIMARY KEY,
+  user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  engine_id   INTEGER REFERENCES ai_engines(id) ON DELETE SET NULL,
+  instance_ai INTEGER NOT NULL DEFAULT 1,
+  kind        TEXT NOT NULL,
+  input       INTEGER NOT NULL DEFAULT 0,
+  output      INTEGER NOT NULL DEFAULT 0,
+  cost        REAL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS usage_created ON usage (created_at);
+
+-- L'enfant qui apprend. user_id : son compte, s'il en a un (lecture seule).
+CREATE TABLE IF NOT EXISTS learners (
+  id          INTEGER PRIMARY KEY,
+  uuid        TEXT NOT NULL UNIQUE,
+  family_id   INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  user_id     INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+  name        TEXT NOT NULL,
+  country     TEXT NOT NULL DEFAULT 'ch',
+  gearbox     TEXT NOT NULL DEFAULT 'manual' CHECK (gearbox IN ('manual', 'auto')),
+  permit_date TEXT,
+  exam_date   TEXT,
+  target_km   INTEGER,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS learners_family ON learners (family_id);
+
+-- Le programme d'un enfant : un arbre à trois niveaux (étape, leçon, sous-leçon).
+-- level se déduit de la dernière remarque qui en porte un ; il est recopié ici pour les listes.
+CREATE TABLE IF NOT EXISTS lessons (
+  id         INTEGER PRIMARY KEY,
+  uuid       TEXT NOT NULL UNIQUE,
+  learner_id INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  parent_id  INTEGER REFERENCES lessons(id) ON DELETE CASCADE,
+  position   INTEGER NOT NULL DEFAULT 0,
+  title      TEXT NOT NULL,
+  goal       TEXT NOT NULL DEFAULT '',
+  how        TEXT NOT NULL DEFAULT '',
+  exercise   TEXT NOT NULL DEFAULT '',
+  watch      TEXT NOT NULL DEFAULT '',
+  level      TEXT NOT NULL DEFAULT 'todo' CHECK (level IN ('todo', 'rework', 'progress', 'acquired'))
+);
+CREATE INDEX IF NOT EXISTS lessons_learner ON lessons (learner_id, parent_id, position);
+
+-- Une sortie en voiture. uuid est choisi par l'appareil : un renvoi après une coupure de réseau ne crée pas de doublon.
+CREATE TABLE IF NOT EXISTS drives (
+  id          INTEGER PRIMARY KEY,
+  uuid        TEXT NOT NULL UNIQUE,
+  learner_id  INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  author_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  happened_on TEXT NOT NULL,
+  minutes     INTEGER,
+  km          REAL,
+  tags        TEXT NOT NULL DEFAULT '[]',
+  note        TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS drives_learner ON drives (learner_id, happened_on);
+
+-- Remarque et niveau donnés à une leçon, pendant une sortie ou en dehors. title : nom de la leçon à ce moment-là.
+CREATE TABLE IF NOT EXISTS remarks (
+  id          INTEGER PRIMARY KEY,
+  uuid        TEXT NOT NULL UNIQUE,
+  learner_id  INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  lesson_id   INTEGER REFERENCES lessons(id) ON DELETE SET NULL,
+  drive_id    INTEGER REFERENCES drives(id) ON DELETE CASCADE,
+  author_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  title       TEXT NOT NULL DEFAULT '',
+  level       TEXT CHECK (level IN ('todo', 'rework', 'progress', 'acquired')),
+  text        TEXT NOT NULL DEFAULT '',
+  happened_on TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS remarks_learner ON remarks (learner_id, happened_on);
+CREATE INDEX IF NOT EXISTS remarks_lesson ON remarks (lesson_id, happened_on);
+
+-- Derniers conseils de l'IA. lesson_id NULL : préparation de la prochaine sortie.
+CREATE TABLE IF NOT EXISTS advice (
+  id         INTEGER PRIMARY KEY,
+  uuid       TEXT NOT NULL UNIQUE,
+  learner_id INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  lesson_id  INTEGER REFERENCES lessons(id) ON DELETE CASCADE,
+  content    TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS advice_learner ON advice (learner_id);
+
+-- Lien pour rejoindre une famille : un autre parent, ou l'enfant désigné par learner_id.
+CREATE TABLE IF NOT EXISTS invites (
+  token_hash TEXT PRIMARY KEY,
+  family_id  INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  learner_id INTEGER REFERENCES learners(id) ON DELETE CASCADE,
+  author_id  INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+);

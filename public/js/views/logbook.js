@@ -1,0 +1,55 @@
+// Le carnet : toutes les sorties, avec leur bilan et leurs remarques.
+import { api } from '../api.js';
+import { isParent, loadDetail } from '../state.js';
+import { $, $$, busy, confirmBox, day, dialog, duration, esc, icon, km, plural, tagPicker, TAGS, today, toast } from '../ui.js';
+import { apply, isMe, remarksList } from '../learner.js';
+
+export async function render(root, id) {
+  const d = await loadDetail(id);
+  const { stats } = d;
+  const p = isParent();
+  const loose = d.remarks.filter((r) => !r.drive);
+  root.innerHTML = `<div class="spread"><h1 class="h1">Le carnet</h1><div class="row">${p ? `<a class="btn btn-main" href="#/l/${id}/drive">${icon('plus')}Noter une sortie</a>` : ''}${d.drives.length ? `<a class="btn" href="api/learners/${id}/drives.csv" download>${icon('download')}Exporter (tableur)</a>` : ''}</div></div>
+    ${
+      d.drives.length
+        ? `<p>${plural(stats.drives, 'sortie')}, ${km(stats.km)}${stats.minutes ? `, ${duration(stats.minutes)} au volant` : ''}.</p>
+      <ul class="drives">${d.drives.map((x) => entry(d, x, p)).join('')}</ul>`
+        : `<p>${isMe() ? 'Tes sorties apparaîtront ici.' : 'Chaque sortie notée apparaît ici, avec sa durée, ses kilomètres et tes remarques.'}</p>`
+    }
+    ${loose.length ? `<section class="sec" style="border-top:1px solid var(--line);padding-top:1.3rem"><h2 class="h2">Remarques hors sortie</h2>${remarksList(loose.slice(0, 30), { d })}</section>` : ''}`;
+  if (!p) return;
+  $$('[data-edit-remark],[data-del-remark]', root).forEach((b) => b.remove());
+  root.addEventListener('click', async (e) => {
+    const li = e.target.closest('[data-drive]');
+    const x = li && d.drives.find((y) => y.id === li.dataset.drive);
+    if (!x) return;
+    if (e.target.closest('[data-edit]')) edit(x);
+    if (e.target.closest('[data-del]') && (await confirmBox('Supprimer cette sortie et ses remarques ? Les niveaux donnés ce jour-là sont annulés.', 'Supprimer'))) busy(li, async () => apply(await api.del(`/drives/${x.id}`)));
+  });
+}
+
+const entry = (d, x, p) => {
+  const remarks = d.remarks.filter((r) => r.drive === x.id);
+  return `<li data-drive="${esc(x.id)}"><div class="spread"><h2 class="h2">${esc(day(x.date))}</h2>${p ? `<span class="tools"><button type="button" class="icon-btn" data-edit aria-label="Modifier la sortie">${icon('pencil')}</button><button type="button" class="icon-btn" data-del aria-label="Supprimer la sortie">${icon('trash')}</button></span>` : ''}</div>
+    <p class="muted">${esc([x.minutes && duration(x.minutes), x.km && km(x.km), ...x.tags.map((t) => TAGS[t].toLowerCase()), x.author && `avec ${x.author}`].filter(Boolean).join(', '))}</p>
+    ${x.note ? `<p class="prose" style="white-space:pre-line">${esc(x.note)}</p>` : ''}${remarks.length ? remarksList(remarks, { d, dated: false }) : ''}</li>`;
+};
+
+function edit(x) {
+  const box = dialog(
+    `<h2 class="h2">Modifier la sortie</h2><form class="stack"><div class="fields"><label class="field"><span>Date</span><input type="date" name="date" max="${today()}" required value="${esc(x.date)}"></label><label class="field"><span>Durée (minutes)</span><input name="minutes" inputmode="numeric" value="${esc(x.minutes ?? '')}"></label><label class="field"><span>Kilomètres</span><input name="km" inputmode="decimal" value="${esc(x.km ?? '')}"></label></div>${tagPicker(x.tags)}
+    <label class="field"><span>Bilan</span><textarea name="note" maxlength="3000">${esc(x.note)}</textarea></label><p class="muted small">Les remarques se corrigent sur la page de chaque leçon.</p><button class="btn btn-main">Enregistrer</button></form>`,
+    'Modifier la sortie',
+    { keep: true }
+  );
+  $('form', box).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    busy($('.btn-main', box), async () => {
+      const next = await api.patch(`/drives/${x.id}`, { ...Object.fromEntries(f), tags: f.getAll('tags') });
+      box.close();
+      apply(next);
+      toast('Sortie enregistrée.');
+    });
+  });
+}

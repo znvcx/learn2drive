@@ -1,0 +1,242 @@
+// De bout en bout : vrai serveur, vraie base, faux moteur IA.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { startApp, token } from './helpers.mjs';
+
+let app;
+let camille; // parent, administratrice
+let noa; // enfant de Camille
+let id; // suivi de Noa
+const leaf = (d, title) => d.lessons.find((l) => l.title === title);
+
+before(async () => {
+  app = await startApp();
+  camille = await app.parent('Camille');
+  id = (await camille.post('/learners', { name: 'Noa', country: 'ch', gearbox: 'manual' })).learner.id;
+  const { path } = await camille.post('/family/invites', { learner: id });
+  noa = app.browser();
+  await noa.post('/auth/register', { login: 'noa', password: 'un mot de passe long', invite: token(path) });
+});
+after(() => app.stop());
+
+test('programme intégré : onze étapes, adapté à la boîte et au pays', async () => {
+  const d = await camille.get(`/learners/${id}`);
+  assert.equal(d.lessons.filter((l) => l.depth === 0).length, 11);
+  assert.ok(leaf(d, 'Trouver le point de patinage'));
+  assert.ok(!leaf(d, 'Découvrir la boîte automatique'));
+  assert.match(leaf(d, 'Voies rapides et autoroute').goal, /En Suisse/);
+  assert.equal(d.focus.number, 1);
+  assert.equal(d.focus.next.length, 3);
+  const auto = await camille.post('/learners', { name: 'Lou', country: 'fr', gearbox: 'auto' });
+  assert.ok(leaf(auto, 'Découvrir la boîte automatique'));
+  assert.ok(!leaf(auto, 'Trouver le point de patinage'));
+  assert.equal(auto.learner.targetKm, 3000);
+  await camille.del(`/learners/${auto.learner.id}`);
+});
+
+test('enfant : voit tout son suivi, ne modifie rien', async () => {
+  const d = await noa.get(`/learners/${id}`);
+  const lesson = d.lessons[1].id;
+  assert.equal(d.learner.name, 'Noa');
+  assert.equal((await noa.get('/home')).learners.length, 1);
+  assert.equal((await noa.get('/home')).members.length, 0);
+  for (const [method, url, body] of [
+    ['PATCH', `/learners/${id}`, { name: 'X' }],
+    ['DELETE', `/learners/${id}`],
+    ['POST', '/learners', { name: 'X' }],
+    ['POST', `/learners/${id}/plan`, { builtin: true }],
+    ['POST', `/learners/${id}/lessons`, { title: 'X' }],
+    ['POST', `/learners/${id}/lessons/batch`, { lessons: [{ title: 'X' }] }],
+    ['PATCH', `/lessons/${lesson}`, { title: 'X' }],
+    ['DELETE', `/lessons/${lesson}`],
+    ['POST', `/lessons/${lesson}/move`, { dir: 'down' }],
+    ['POST', `/lessons/${lesson}/remarks`, { level: 'acquired' }],
+    ['POST', `/learners/${id}/drives`, { km: 5 }],
+    ['POST', `/lessons/${lesson}/ai/advice`, {}],
+    ['POST', '/family/invites', {}],
+    ['POST', '/family', {}],
+    ['GET', '/me/engines'],
+    ['PATCH', '/me', { name: 'X' }],
+    ['DELETE', '/me', { password: 'un mot de passe long' }],
+    ['GET', '/admin'],
+  ]) {
+    assert.equal((await noa.call(method, url, body)).status, 403, `${method} ${url}`);
+  }
+  assert.deepEqual(await noa.get(`/learners/${id}`), d);
+});
+
+test('une autre famille ne voit ni ne modifie rien', async () => {
+  const other = await app.parent('Alex');
+  const d = await camille.get(`/learners/${id}`);
+  assert.equal((await other.call('GET', `/learners/${id}`)).status, 404);
+  assert.equal((await other.call('GET', `/learners/${id}/drives.csv`)).status, 404);
+  assert.equal((await other.call('PATCH', `/lessons/${d.lessons[0].id}`, { title: 'X' })).status, 404);
+  assert.equal((await other.call('POST', '/learners', { name: 'Copie', plan: id })).status, 404);
+  assert.equal((await other.call('POST', '/family/invites', { learner: id })).status, 404);
+  assert.equal((await other.call('GET', '/admin')).status, 403);
+  assert.equal((await app.browser().call('GET', '/home')).status, 401);
+});
+
+test('requête sans en-tête de protection : refusée', async () => {
+  assert.equal((await camille.call('PATCH', `/learners/${id}`, { name: 'X' }, {})).status, 403);
+});
+
+test('une sortie met à jour les niveaux, et ne se note qu’une fois', async () => {
+  let d = await camille.get(`/learners/${id}`);
+  const [a, b] = [leaf(d, 'Régler le siège et le volant'), leaf(d, 'Utiliser les commandes sans regarder')];
+  const drive = { id: randomUUID(), date: '2026-01-10', minutes: 40, km: '12,5', tags: ['parking', 'inconnu'], note: 'Bon début', remarks: [{ lesson: a.id, level: 'acquired' }, { lesson: b.id, level: 'rework', text: 'Cherche les essuie-glaces' }] };
+  await camille.post(`/learners/${id}/drives`, drive);
+  d = await camille.post(`/learners/${id}/drives`, drive);
+  assert.equal(d.drives.length, 1);
+  assert.deepEqual(d.drives[0].tags, ['parking']);
+  assert.equal(d.stats.km, 12.5);
+  assert.deepEqual(d.focus.rework, [b.id]);
+  assert.equal(leaf(d, a.title).level, 'acquired');
+  assert.ok(!d.focus.next.includes(a.id));
+  // L'enfant lit la remarque.
+  assert.ok((await noa.get(`/learners/${id}`)).remarks.some((r) => r.text === 'Cherche les essuie-glaces'));
+
+  // Une remarque plus récente l'emporte ; supprimée, l'ancienne revient.
+  d = await camille.post(`/lessons/${b.id}/remarks`, { level: 'acquired', date: '2026-01-12' });
+  assert.equal(leaf(d, b.title).level, 'acquired');
+  d = await camille.del(`/remarks/${d.remarks[0].id}`);
+  assert.equal(leaf(d, b.title).level, 'rework');
+
+  assert.equal((await camille.call('POST', `/learners/${id}/drives`, { date: '2099-01-01' })).status, 400);
+  assert.equal((await camille.call('POST', `/learners/${id}/drives`, { date: '2026-02-31' })).status, 400);
+  assert.equal((await camille.call('POST', `/learners/${id}/drives`, { km: -4 })).status, 400);
+
+  const csv = await camille.call('GET', `/learners/${id}/drives.csv`);
+  assert.match(csv.text, /"12,5"/);
+  d = await camille.del(`/drives/${drive.id}`);
+  assert.equal(leaf(d, a.title).level, 'todo');
+});
+
+test('étape terminée : la suivante devient l’étape en cours', async () => {
+  let d = await camille.get(`/learners/${id}`);
+  const stage = d.lessons[0];
+  for (const l of d.lessons.filter((x) => x.stage === stage.id && x.leaf)) d = await camille.post(`/lessons/${l.id}/remarks`, { level: 'acquired' });
+  assert.equal(d.focus.number, 2);
+});
+
+test('leçons : ajouter, ranger, déplacer, supprimer, trois niveaux au plus', async () => {
+  let d = await camille.post(`/learners/${id}/lessons`, { title: 'Étape à moi' });
+  const top = d.created;
+  d = await camille.post(`/learners/${id}/lessons`, { title: 'Leçon', parent: top });
+  const mid = d.created;
+  d = await camille.post(`/learners/${id}/lessons`, { title: 'Sous-leçon', parent: mid });
+  const low = d.created;
+  assert.equal(d.lessons.find((l) => l.id === low).depth, 2);
+  assert.equal((await camille.call('POST', `/learners/${id}/lessons`, { title: 'Trop bas', parent: low })).status, 400);
+  assert.equal((await camille.call('POST', `/lessons/${top}/move`, { parent: low })).status, 400);
+  assert.equal((await camille.call('POST', `/lessons/${top}/move`, { parent: d.lessons[0].id })).status, 400);
+  assert.equal((await camille.call('POST', `/learners/${id}/lessons`, { title: ' ' })).status, 400);
+  d = await camille.post(`/lessons/${top}/move`, { dir: 'up' });
+  const stages = d.lessons.filter((l) => l.depth === 0);
+  assert.equal(stages.at(-2).id, top);
+  d = await camille.post(`/lessons/${low}/move`, { parent: top });
+  assert.equal(d.lessons.find((l) => l.id === low).depth, 1);
+  await camille.post(`/lessons/${mid}/remarks`, { text: 'À garder' });
+  d = await camille.del(`/lessons/${top}`);
+  assert.ok(!d.lessons.some((l) => [top, mid, low].includes(l.id)));
+  // La remarque survit à la leçon, avec son titre.
+  assert.ok(d.remarks.some((r) => r.text === 'À garder' && r.title === 'Leçon' && r.lesson === null));
+});
+
+test('copier le programme d’un frère ou d’une sœur, sans ses résultats', async () => {
+  const d = await camille.post('/learners', { name: 'Zoé', plan: id });
+  assert.equal(d.lessons.length, (await camille.get(`/learners/${id}`)).lessons.length);
+  assert.ok(d.lessons.every((l) => l.level === 'todo'));
+  await camille.del(`/learners/${d.learner.id}`);
+});
+
+test('IA : sans clé, le message dit quoi faire', async () => {
+  const r = await camille.call('POST', `/learners/${id}/ai/plan`, {});
+  assert.equal(r.status, 409);
+  assert.match(r.data.error, /Réglages/);
+});
+
+test('IA : programme, compléments, sous-leçons et conseils', async () => {
+  const eng = await camille.post('/me/engines', { provider: 'openai_compatible', baseUrl: app.llm.url, model: 'faux', apiKey: 'cle-secrete-123456' });
+  assert.ok(!JSON.stringify(await camille.get('/me/engines')).includes('cle-secrete'));
+  assert.equal(eng.keyHint, '…3456');
+
+  app.llm.reply = () => ({ stages: [{ title: 'Démarrer', goal: 'g', lessons: [{ title: 'Un', how: ['a', 'b'] }, { goal: 'sans titre' }] }, { title: 'Vide', lessons: [] }] });
+  const plan = await camille.post(`/learners/${id}/ai/plan`, { wish: 'Noa a peur des ronds-points' });
+  assert.equal(plan.stages.length, 1);
+  assert.equal(plan.stages[0].lessons[0].how, 'a\nb');
+  assert.ok(!app.llm.asked.at(-1).includes('Noa'), 'le prénom ne part pas');
+  assert.match(app.llm.asked.at(-1), /l’élève a peur des ronds-points/);
+
+  let d = await camille.post('/learners', { name: 'Test', plan: 'empty' });
+  const t = d.learner.id;
+  d = await camille.post(`/learners/${t}/plan`, { ...plan, mode: 'replace' });
+  assert.deepEqual(d.lessons.map((l) => l.title), ['Démarrer', 'Un']);
+
+  app.llm.reply = () => ({ suggestions: [{ stage: 1, title: 'Deux', why: 'parce que' }, { stage: 99, title: 'Ailleurs' }] });
+  const s = (await camille.post(`/learners/${t}/ai/improve`, {})).suggestions;
+  assert.equal(s[0].parent, d.lessons[0].id);
+  assert.equal(s[1].parent, null);
+  d = await camille.post(`/learners/${t}/lessons/batch`, { lessons: s });
+  assert.deepEqual(d.lessons.map((l) => l.title), ['Démarrer', 'Un', 'Deux', 'Ailleurs']);
+
+  app.llm.reply = () => ({ lessons: [{ title: 'Petit pas' }] });
+  const sub = (await camille.post(`/lessons/${d.lessons[1].id}/ai/detail`, {})).suggestions;
+  assert.equal(sub[0].parent, d.lessons[1].id);
+
+  app.llm.reply = () => ({ summary: 'Il regarde trop près.', advice: ['Parle moins'], goals: ['Regarder loin'], exercises: [{ title: 'Le huit', how: 'Parking', success: 'Sans toucher' }] });
+  await camille.post(`/lessons/${d.lessons[1].id}/remarks`, { level: 'rework', text: 'Test regarde ses mains' });
+  d = await camille.post(`/lessons/${d.lessons[1].id}/ai/advice`, {});
+  assert.match(app.llm.asked.at(-1), /l’élève regarde ses mains/);
+  assert.equal(d.advice[0].exercises[0].title, 'Le huit');
+  d = await camille.post(`/learners/${t}/ai/outing`, { minutes: 30 });
+  assert.equal(d.advice.length, 2);
+  assert.equal(d.advice.find((a) => !a.lesson).goals[0], 'Regarder loin');
+  await camille.post(`/learners/${t}/ai/outing`, { minutes: 30 });
+  assert.equal((await camille.get(`/learners/${t}`)).advice.length, 2, 'les nouveaux conseils remplacent les anciens');
+
+  app.llm.reply = () => ({ rien: true });
+  assert.equal((await camille.call('POST', `/learners/${t}/ai/plan`, {})).status, 502);
+  await camille.del(`/learners/${t}`);
+});
+
+test('deuxième parent : invité, il modifie et profite de la clé de la famille', async () => {
+  const { path } = await camille.post('/family/invites', {});
+  const sam = await app.parent('Sam', { invite: token(path) });
+  assert.equal((await sam.get('/auth/me')).ai.available, true);
+  assert.equal((await sam.get('/me/engines')).engines.length, 0);
+  await sam.patch(`/learners/${id}`, { examDate: '2027-06-01' });
+  assert.equal((await app.browser().call('GET', `/invites/${token(path)}`)).status, 404, 'le lien ne sert qu’une fois');
+  const m = (await camille.get('/home')).members.find((x) => x.name === 'Sam');
+  await camille.del(`/family/members/${m.id}`);
+  assert.equal((await sam.call('GET', `/learners/${id}`)).status, 404);
+});
+
+test('mot de passe oublié par l’enfant : le parent crée un lien', async () => {
+  const m = (await camille.get('/home')).members.find((x) => x.kind === 'learner');
+  const { path } = await camille.post(`/family/members/${m.id}/reset-link`);
+  const b = app.browser();
+  assert.equal((await b.get(`/auth/reset/${token(path)}`)).login, 'noa');
+  await b.post('/auth/reset', { token: token(path), password: 'encore un autre mot' });
+  assert.equal((await noa.call('GET', '/home')).status, 401);
+  await noa.post('/auth/login', { login: 'Noa', password: 'encore un autre mot' });
+});
+
+test('administration : réglages, inscriptions fermées, contenu des familles absent', async () => {
+  await camille.patch('/admin/settings', { registration: false, instanceName: 'Auto-école maison' });
+  const r = await app.browser().call('POST', '/auth/register', { name: 'Tard', login: 'tard@exemple.org', password: 'trois mots sans lien 42' });
+  assert.equal(r.status, 403);
+  assert.equal((await app.browser().get('/about')).name, 'Auto-école maison');
+  const text = JSON.stringify(await camille.get('/admin'));
+  assert.ok(!text.includes('remarks') && !text.includes('hash":"'));
+});
+
+test('retirer l’accès de l’enfant garde son suivi ; supprimer le dernier parent efface la famille', async () => {
+  const m = (await camille.get('/home')).members.find((x) => x.kind === 'learner');
+  await camille.del(`/family/members/${m.id}`);
+  assert.equal((await noa.call('GET', '/home')).status, 401);
+  assert.equal((await camille.get(`/learners/${id}`)).learner.hasAccount, false);
+  assert.equal((await camille.call('DELETE', '/me', { password: 'faux' })).status, 403);
+  assert.equal(app.errors(), '');
+});
