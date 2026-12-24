@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-24",
     "changes": [
+      "Changer ton mot de passe désactive aussi les anciens liens de réinitialisation.",
       "L’élève peut ajouter son ressenti et ses commentaires sur les leçons et les sorties, sans changer le niveau officiel. L’IA en tient compte.",
       "Si la liste des sous-leçons est invalide, tu vois un message qui te permet de la corriger.",
       "Un programme sans étape valable est refusé avant de remplacer le programme actuel."

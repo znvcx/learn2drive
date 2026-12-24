@@ -321,6 +321,15 @@ test('mot de passe oublié par l’enfant : le parent crée un lien', async () =
   await noa.post('/auth/login', { login: 'Noa', password: 'encore un autre mot' });
 });
 
+test('changer son mot de passe invalide le lien de réinitialisation en cours', async () => {
+  const m = (await camille.get('/home')).members.find((x) => x.kind === 'learner');
+  const { path } = await camille.post(`/family/members/${m.id}/reset-link`);
+  const b = app.browser();
+  assert.equal((await b.get(`/auth/reset/${token(path)}`)).login, 'noa');
+  await noa.post('/me/password', { password: 'encore un autre mot', next: 'une nouvelle phrase secrète' });
+  assert.equal((await b.call('GET', `/auth/reset/${token(path)}`)).status, 404);
+});
+
 test('administration : réglages, inscriptions fermées, contenu des familles absent', async () => {
   await camille.patch('/admin/settings', { registration: false, instanceName: 'Auto-école maison' });
   const r = await app.browser().call('POST', '/auth/register', { name: 'Tard', login: 'tard@exemple.org', password: 'trois mots sans lien 42' });

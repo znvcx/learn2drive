@@ -1,6 +1,6 @@
 // Mon compte : prénom, mot de passe, appareils, clés d'IA, suppression.
 import { Router } from 'express';
-import { q } from '../db/index.js';
+import { q, tx } from '../db/index.js';
 import { HttpError, cleanText } from '../lib/util.js';
 import { verifyPassword, hashPassword } from '../lib/crypto.js';
 import { checkNewPassword } from '../lib/password.js';
@@ -28,8 +28,12 @@ router.post('/password', (req, res) => {
   if (!req.user.password_hash) throw new HttpError(400, 'Ce compte passe par le portail : il n’a pas de mot de passe ici.');
   confirmIdentity(req);
   const next = checkNewPassword(req.body.next, { email: req.user.login, name: req.user.name });
-  q.run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(next), req.user.id);
-  revokeOtherSessions(req, req.user.id);
+  const hash = hashPassword(next);
+  tx(() => {
+    q.run('UPDATE users SET password_hash = ? WHERE id = ?', hash, req.user.id);
+    q.run('DELETE FROM reset_tokens WHERE user_id = ?', req.user.id);
+    revokeOtherSessions(req, req.user.id);
+  });
   res.json({ ok: true });
 });
 
