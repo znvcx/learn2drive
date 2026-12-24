@@ -40,7 +40,7 @@ router.patch('/users/:id', (req, res) => {
 router.post('/users/:id/reset-link', (req, res) => {
   const u = target(req);
   if (!u.password_hash) throw new HttpError(400, 'Ce compte passe par le portail : il n’a pas de mot de passe ici.');
-  res.json(createResetToken(u.id));
+  res.json(createResetToken(u.id, { byAdmin: true }));
 });
 router.delete('/users/:id', (req, res) => {
   const u = target(req);

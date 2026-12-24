@@ -12,6 +12,7 @@ db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));
 const ADDED = [
   ['lessons', 'planned', 'INTEGER NOT NULL DEFAULT 0'],
   ['remarks', 'author_kind', "TEXT NOT NULL DEFAULT 'parent' CHECK (author_kind IN ('parent', 'learner'))"],
+  ['reset_tokens', 'admin_issued', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 for (const [table, column, type] of ADDED) {
   if (db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) continue;

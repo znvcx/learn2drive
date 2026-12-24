@@ -311,6 +311,18 @@ test('deuxième parent : invité, il modifie et profite de la clé de la famille
   assert.equal((await sam.call('GET', `/learners/${id}`)).status, 404);
 });
 
+test('une invitation enfant reste disponible après le refus d’un compte administrateur', async () => {
+  const admin = await app.parent('Alex', { login: 'admin-invite@exemple.org' });
+  const { user } = await admin.get('/auth/me');
+  await camille.patch(`/admin/users/${user.id}`, { role: 'admin' });
+  const { learner } = await camille.post('/learners', { name: 'Lou', country: 'ch', gearbox: 'manual' });
+  const { path } = await camille.post('/family/invites', { learner: learner.id });
+  const invite = token(path);
+  assert.equal((await admin.call('POST', `/invites/${invite}/accept`)).status, 403);
+  assert.equal((await app.browser().get(`/invites/${invite}`)).learner, 'Lou');
+  await camille.del(`/learners/${learner.id}`);
+});
+
 test('mot de passe oublié par l’enfant : le parent crée un lien', async () => {
   const m = (await camille.get('/home')).members.find((x) => x.kind === 'learner');
   const { path } = await camille.post(`/family/members/${m.id}/reset-link`);

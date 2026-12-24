@@ -91,7 +91,7 @@ router.delete('/family/members/:id', (req, res) => {
 });
 /** Mot de passe oublié par un enfant : son parent lui donne un lien. */
 router.post('/family/members/:id/reset-link', (req, res) => {
-  const m = q.one("SELECT id FROM users WHERE uuid = ? AND family_id = ? AND kind = 'learner' AND password_hash <> ''", req.params.id, req.user.family_id);
+  const m = q.one("SELECT id FROM users WHERE uuid = ? AND family_id = ? AND kind = 'learner' AND role <> 'admin' AND password_hash <> ''", req.params.id, req.user.family_id);
   if (!m) throw new HttpError(404, 'Compte introuvable.');
   res.json(createResetToken(m.id));
 });

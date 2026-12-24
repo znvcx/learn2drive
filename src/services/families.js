@@ -48,6 +48,7 @@ export function findInvite(token) {
 /** Fait entrer un compte dans la famille qui invite. L'invitation ne sert qu'une fois. */
 export function acceptInvite(token, user) {
   const i = findInvite(token);
+  if (i.learner_id && user.role === 'admin') throw new HttpError(403, 'Un compte administrateur ne peut pas accepter une invitation enfant.');
   if (user.family_id === i.family_id) throw new HttpError(400, 'Tu fais déjà partie de cette famille. Ce lien est pour quelqu’un d’autre.');
   const old = user.family_id;
   if (old) {

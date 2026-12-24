@@ -13,6 +13,6 @@ if (!user) {
   console.error(`Aucun compte avec l'adresse ${email}.`);
   process.exit(1);
 }
-const link = createResetToken(user.id);
+const link = createResetToken(user.id, { byAdmin: true });
 console.log(`Lien pour ${user.login}, valable jusqu'au ${link.expiresAt} (UTC) :\n  https://<adresse de l'instance>/${link.path}`);
 process.exit(0);

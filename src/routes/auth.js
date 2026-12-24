@@ -86,17 +86,19 @@ router.get('/me', requireAuth, (req, res) => res.json(mePayload(req.user.id)));
 
 // ---------------------------------------------------------------- mot de passe oublié (lien créé par un parent ou un administrateur)
 
-export function createResetToken(userId) {
+export function createResetToken(userId, { byAdmin = false } = {}) {
   const token = randomToken(24);
   const expiresAt = now(48 * 3600_000);
   q.run('DELETE FROM reset_tokens WHERE user_id = ?', userId);
-  q.run('INSERT INTO reset_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)', sha256(token), userId, expiresAt);
+  q.run('INSERT INTO reset_tokens (token_hash, user_id, expires_at, admin_issued) VALUES (?, ?, ?, ?)', sha256(token), userId, expiresAt, byAdmin);
   return { token, path: `#/reset-password/${token}`, expiresAt };
 }
 
 function resetRow(req, token) {
   rateLimit(`reset:${req.ip}`, 30);
-  const r = q.one('SELECT r.user_id, u.name, u.login FROM reset_tokens r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > ? AND u.disabled = 0', sha256(cleanText(token, 100)), now());
+  // Les anciens liens n'ont pas de provenance vérifiable et sont traités comme des liens familiaux.
+  const r = q.one(`SELECT r.user_id, u.name, u.login FROM reset_tokens r JOIN users u ON u.id = r.user_id
+    WHERE r.token_hash = ? AND r.expires_at > ? AND u.disabled = 0 AND (u.role <> 'admin' OR r.admin_issued = 1)`, sha256(cleanText(token, 100)), now());
   if (!r) throw new HttpError(404, "Ce lien n'est plus valable. Demandes-en un nouveau.");
   return r;
 }
@@ -107,12 +109,15 @@ router.get('/reset/:token', (req, res) => {
 });
 
 router.post('/reset', (req, res) => {
-  const r = resetRow(req, req.body.token);
-  const password = checkNewPassword(req.body.password, { email: r.login, name: r.name });
-  q.run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), r.user_id);
-  // Lien à usage unique ; les sessions ouvertes avant (peut-être par quelqu'un d'autre) sont fermées.
-  q.run('DELETE FROM reset_tokens WHERE user_id = ?', r.user_id);
-  q.run('DELETE FROM sessions WHERE user_id = ?', r.user_id);
-  createSession(res, r.user_id);
-  res.json(mePayload(r.user_id));
+  const userId = tx(() => {
+    const r = resetRow(req, req.body.token);
+    const password = checkNewPassword(req.body.password, { email: r.login, name: r.name });
+    q.run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), r.user_id);
+    // Lien à usage unique ; les sessions ouvertes avant (peut-être par quelqu'un d'autre) sont fermées.
+    q.run('DELETE FROM reset_tokens WHERE user_id = ?', r.user_id);
+    q.run('DELETE FROM sessions WHERE user_id = ?', r.user_id);
+    return r.user_id;
+  });
+  createSession(res, userId);
+  res.json(mePayload(userId));
 });
