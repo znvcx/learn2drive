@@ -195,6 +195,7 @@ export function insertTree(learnerId, parentId, nodes) {
     let position = endOf(learnerId, parent);
     for (const n of list) {
       if (left-- <= 0) throw new HttpError(400, `Un programme compte ${MAX_LESSONS} leçons au plus.`);
+      if (n.lessons !== undefined && !Array.isArray(n.lessons)) throw new HttpError(400, 'Les sous-leçons doivent être fournies dans une liste.');
       const f = lessonFields(n);
       const id = uuid();
       const row = q.run('INSERT INTO lessons (uuid, learner_id, parent_id, position, title, goal, how, exercise, watch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, learnerId, parent, position++, f.title, f.goal, f.how, f.exercise, f.watch).lastInsertRowid;
