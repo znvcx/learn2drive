@@ -150,7 +150,7 @@ function ssoAccount(req, login) {
     const role = admins.includes(login) ? 'admin' : 'user';
     // Sans famille pour l'instant : la personne crée la sienne, ou suit une invitation.
     const r = q.run("INSERT INTO users (uuid, login, name, password_hash, role, sso_user, last_seen_at) VALUES (?, ?, ?, '', ?, ?, ?)", uuid(), addr, name, role, login, now());
-    console.log(`[comptes] ${login} arrive par le portail${role === 'admin' ? ' (administrateur)' : ''}.`);
+    console.log(`[comptes] Compte créé par le portail${role === 'admin' ? ' (administrateur)' : ''}.`);
     u = q.one('SELECT * FROM users WHERE id = ?', r.lastInsertRowid);
   }
   return u.disabled ? null : u;

@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-24",
     "changes": [
+      "Ton identifiant du portail n’est plus écrit dans le journal lors de la création de ton compte.",
       "Les comptes administrateurs sont protégés des invitations enfant et de la récupération familiale.",
       "Changer ton mot de passe désactive aussi les anciens liens de réinitialisation.",
       "L’élève peut ajouter son ressenti et ses commentaires sur les leçons et les sorties, sans changer le niveau officiel. L’IA en tient compte.",
