@@ -27,9 +27,45 @@ const cell = (v) => {
 /** Carnet de route pour un tableur. */
 router.get('/learners/:id/drives.csv', (req, res) => {
   const { drives, remarks } = L.detail(L.learnerFor(req.user, req.params.id));
-  const rows = drives.toReversed().map((d) => [d.date, d.minutes, String(d.km ?? '').replace('.', ','), d.tags.map((t) => L.TAGS[t]).join(', '), d.author, d.note, remarks.filter((r) => r.drive === d.id).map((r) => `${r.title}${r.text ? ` : ${r.text}` : ''}`).join(' | ')]);
+  const rows = drives.toReversed().map((d) => [
+    d.date,
+    d.minutes,
+    String(d.km ?? '').replace('.', ','),
+    d.tags.map((t) => L.TAGS[t]).join(', '),
+    d.author,
+    d.note,
+    remarks
+      .filter((r) => r.drive === d.id)
+      .map((r) => `${r.title || 'Commentaire'}${r.authorKind === 'learner' ? ' (élève)' : ''}${r.text ? ` : ${r.text}` : ''}`)
+      .join(' | '),
+  ]);
   res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="carnet-de-conduite.csv"' });
   res.send('\ufeff' + [['Date', 'Minutes', 'Kilomètres', 'Conditions', 'Accompagnateur', 'Bilan', 'Leçons'], ...rows].map((r) => r.map(cell).join(';')).join('\r\n'));
+});
+
+// ---------------------------------------------------------------- remarques (parent ou élève)
+
+const sendMember = (req, res, uuid, extra) => res.json({ ...L.detail(L.learnerFor(req.user, uuid)), ...extra });
+
+router.post('/lessons/:id/remarks', (req, res) => {
+  const row = L.memberLessonFor(req.user, req.params.id);
+  L.addRemark(req.user, row, req.body);
+  sendMember(req, res, row.learner_uuid);
+});
+router.post('/drives/:id/remarks', (req, res) => {
+  const row = L.memberDriveFor(req.user, req.params.id);
+  L.addDriveRemark(req.user, row, req.body);
+  sendMember(req, res, row.learner_uuid);
+});
+router.patch('/remarks/:id', (req, res) => {
+  const row = L.remarkFor(req.user, req.params.id);
+  L.updateRemark(req.user, row, req.body);
+  sendMember(req, res, row.learner_uuid);
+});
+router.delete('/remarks/:id', (req, res) => {
+  const row = L.remarkFor(req.user, req.params.id);
+  L.deleteRemark(req.user, row);
+  sendMember(req, res, row.learner_uuid);
 });
 
 // ---------------------------------------------------------------- à partir d'ici : parents seulement
@@ -120,22 +156,6 @@ router.post('/lessons/:id/move', (req, res) => {
 router.post('/lessons/:id/plan', (req, res) => {
   const row = L.lessonFor(req.user, req.params.id);
   L.planLesson(row, req.body.on);
-  send(req, res, row.learner_uuid);
-});
-
-router.post('/lessons/:id/remarks', (req, res) => {
-  const row = L.lessonFor(req.user, req.params.id);
-  L.addRemark(req.user, row, req.body);
-  send(req, res, row.learner_uuid);
-});
-router.patch('/remarks/:id', (req, res) => {
-  const row = L.remarkFor(req.user, req.params.id);
-  L.updateRemark(row, req.body);
-  send(req, res, row.learner_uuid);
-});
-router.delete('/remarks/:id', (req, res) => {
-  const row = L.remarkFor(req.user, req.params.id);
-  L.deleteRemark(row);
   send(req, res, row.learner_uuid);
 });
 

@@ -23,12 +23,13 @@ export async function render(root, id) {
         : `<p>${isMe() ? 'Tes sorties apparaîtront ici.' : 'Chaque sortie notée apparaît ici, avec sa durée, ses kilomètres et tes remarques.'}</p>`
     }
     ${loose.length ? `<section class="sec" style="border-top:1px solid var(--line);padding-top:1.3rem"><h2 class="h2">Remarques hors sortie</h2>${remarksList(loose.slice(0, 30), { d })}</section>` : ''}`;
-  if (!p) return;
   wireRemarks(root, d);
   root.addEventListener('click', async (e) => {
     const li = e.target.closest('[data-drive]');
     const x = li && d.drives.find((y) => y.id === li.dataset.drive);
     if (!x) return;
+    if (e.target.closest('[data-comment-drive]')) return commentDrive(x);
+    if (!p) return;
     if (e.target.closest('[data-edit]')) edit(x);
     if (e.target.closest('[data-del]') && (await confirmBox('Supprimer cette sortie et ses remarques ? Les niveaux donnés ce jour-là sont annulés.', 'Supprimer'))) busy(li, async () => apply(await api.del(`/drives/${x.id}`)));
   });
@@ -47,8 +48,28 @@ const entry = (d, x, p) => {
   return `<li data-drive="${esc(x.id)}"><div class="spread"><h3 class="h2">${esc(day(x.date))}</h3>${p ? `<span class="tools"><button type="button" class="icon-btn" data-edit aria-label="Modifier la sortie">${icon('pencil')}</button><button type="button" class="icon-btn" data-del aria-label="Supprimer la sortie">${icon('trash')}</button></span>` : ''}</div>
     <p class="muted">${esc([x.minutes && duration(x.minutes), x.km && km(x.km), ...x.tags.map((t) => TAGS[t].toLowerCase()), x.author && `avec ${x.author}`].filter(Boolean).join(', '))}</p>
     ${x.note ? `<p class="said">${esc(x.note)}</p>` : ''}${remarks.length ? remarksList(remarks, { d, dated: false }) : ''}
-    ${marks.length ? `<ul class="marks">${marks.map((r) => `<li>${glyph(r.level)}${r.lesson ? `<a href="${lessonHref(d, r.lesson)}">${esc(r.title)}</a>` : esc(r.title)}</li>`).join('')}</ul>` : ''}</li>`;
+    ${marks.length ? `<ul class="marks">${marks.map((r) => `<li>${glyph(r.level)}${r.lesson ? `<a href="${lessonHref(d, r.lesson)}">${esc(r.title)}</a>` : esc(r.title)}</li>`).join('')}</ul>` : ''}
+    <div><button type="button" class="btn btn-sm" data-comment-drive>${icon('plus')}${isMe() ? 'Ajouter mon ressenti' : 'Ajouter un commentaire'}</button></div></li>`;
 };
+
+function commentDrive(x) {
+  const box = dialog(
+    `<h2 class="h2">${isMe() ? 'Ton ressenti sur la sortie' : 'Commenter la sortie'}</h2><p class="muted">${esc(day(x.date))}</p><form class="stack"><label class="field"><span>Commentaire</span><textarea name="text" maxlength="2000" required placeholder="Ce qui s’est bien passé, ou ce qui t’a semblé difficile."></textarea></label><button class="btn btn-main">Enregistrer</button></form>`,
+    'Commenter la sortie',
+    { keep: true }
+  );
+  $('form', box).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.currentTarget));
+    if (!f.text.trim()) return toast('Écris un commentaire.');
+    busy($('.btn-main', box), async () => {
+      const next = await api.post(`/drives/${x.id}/remarks`, f);
+      box.close();
+      apply(next);
+      toast('Enregistré.');
+    });
+  });
+}
 
 function edit(x) {
   const box = dialog(

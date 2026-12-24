@@ -51,7 +51,6 @@ test('enfant : voit tout son suivi, ne modifie rien', async () => {
     ['PATCH', `/lessons/${lesson}`, { title: 'X' }],
     ['DELETE', `/lessons/${lesson}`],
     ['POST', `/lessons/${lesson}/move`, { dir: 'down' }],
-    ['POST', `/lessons/${lesson}/remarks`, { level: 'acquired' }],
     ['POST', `/lessons/${lesson}/plan`, { on: true }],
     ['POST', `/learners/${id}/drives`, { km: 5 }],
     ['POST', `/lessons/${lesson}/ai/advice`, {}],
@@ -174,6 +173,49 @@ test('copier le programme d’un frère ou d’une sœur, sans ses résultats', 
   await camille.del(`/learners/${d.learner.id}`);
 });
 
+test('élève : ajouter, modifier et supprimer son ressenti sans changer le niveau officiel', async () => {
+  // L'enfant ne peut pas modifier ni supprimer une remarque du parent, mais peut écrire son propre ressenti.
+  const d = await camille.get(`/learners/${id}`);
+  const l = leaf(d, 'Régler le siège et le volant');
+  await camille.post(`/lessons/${l.id}/remarks`, { level: 'rework', text: 'Encore hésitant' });
+  const afterParent = await camille.get(`/learners/${id}`);
+  const parentRemark = afterParent.remarks.find((r) => r.lesson === l.id && r.authorKind === 'parent');
+  assert.equal((await noa.call('PATCH', `/remarks/${parentRemark.id}`, { text: 'Modifié' })).status, 403);
+  assert.equal((await noa.call('DELETE', `/remarks/${parentRemark.id}`)).status, 403);
+
+  const afterLearner = await noa.post(`/lessons/${l.id}/remarks`, { level: 'acquired', text: 'Je me sens prêt' });
+  assert.equal(leaf(afterLearner, l.title).level, 'rework', 'le ressenti de l’élève ne change pas le niveau officiel');
+  const learnerRemark = afterLearner.remarks.find((r) => r.authorKind === 'learner');
+  assert.equal(learnerRemark.level, 'acquired');
+  assert.equal(learnerRemark.text, 'Je me sens prêt');
+
+  // L'élève peut modifier son propre commentaire ; le parent ne peut pas le réécrire mais peut le supprimer.
+  const edited = await noa.patch(`/remarks/${learnerRemark.id}`, { level: 'progress', text: 'Presque prêt' });
+  assert.equal(edited.remarks.find((r) => r.id === learnerRemark.id).text, 'Presque prêt');
+  assert.equal(leaf(edited, l.title).level, 'rework');
+  assert.equal((await camille.call('PATCH', `/remarks/${learnerRemark.id}`, { text: 'Réécrit' })).status, 403);
+
+  // L'élève peut commenter une sortie.
+  const drive = { id: randomUUID(), date: '2026-01-11', minutes: 20, km: 5, note: 'Sortie calme' };
+  await camille.post(`/learners/${id}/drives`, drive);
+  const withDriveComment = await noa.post(`/drives/${drive.id}/remarks`, { text: 'Bonne sortie, j’ai aimé le parking' });
+  const driveComment = withDriveComment.remarks.find((r) => r.drive === drive.id && r.authorKind === 'learner');
+  assert.ok(driveComment);
+  assert.equal((await noa.call('POST', `/drives/${drive.id}/remarks`, { text: '   ' })).status, 400);
+
+  // Une autre famille ne peut ni commenter ni toucher aux commentaires.
+  const other = await app.parent('Robin');
+  assert.equal((await other.call('POST', `/lessons/${l.id}/remarks`, { text: 'Intrusion' })).status, 404);
+  assert.equal((await other.call('POST', `/drives/${drive.id}/remarks`, { text: 'Intrusion' })).status, 404);
+  assert.equal((await other.call('DELETE', `/remarks/${learnerRemark.id}`)).status, 404);
+
+  // L'élève supprime son commentaire sur la leçon ; le parent peut supprimer celui de la sortie.
+  await noa.del(`/remarks/${learnerRemark.id}`);
+  await camille.del(`/remarks/${driveComment.id}`);
+  await camille.del(`/drives/${drive.id}`);
+  await camille.del(`/remarks/${parentRemark.id}`);
+});
+
 test('IA : sans clé, le message dit quoi faire', async () => {
   const r = await camille.call('POST', `/learners/${id}/ai/plan`, {});
   assert.equal(r.status, 409);
@@ -211,8 +253,16 @@ test('IA : programme, compléments, sous-leçons et conseils', async () => {
   app.llm.reply = () => ({ summary: 'Il regarde trop près.', advice: ['Parle moins'], goals: ['Regarder loin'], exercises: [{ title: 'Le huit', how: 'Parking', success: 'Sans toucher' }] });
   await camille.post(`/lessons/${d.lessons[1].id}/remarks`, { level: 'rework', text: 'Test regarde ses mains' });
   d = await camille.post(`/lessons/${d.lessons[1].id}/ai/advice`, {});
-  assert.match(app.llm.asked.at(-1), /l’élève regarde ses mains/);
+  assert.match(app.llm.asked.at(-1), /\(parent\).*l’élève regarde ses mains/);
   assert.equal(d.advice[0].exercises[0].title, 'Le huit');
+
+  // L'IA distingue aussi le ressenti de l'élève dans ses conseils.
+  const { path: tInvite } = await camille.post('/family/invites', { learner: t });
+  const eleveT = app.browser();
+  await eleveT.post('/auth/register', { login: 'elevet', password: 'un mot de passe long', invite: token(tInvite) });
+  await eleveT.post(`/lessons/${d.lessons[1].id}/remarks`, { level: 'progress', text: 'Test se sent mieux aujourd’hui' });
+  await camille.post(`/lessons/${d.lessons[1].id}/ai/advice`, {});
+  assert.match(app.llm.asked.at(-1), /\(élève\).*ressenti : en progrès : """l’élève se sent mieux aujourd’hui"""/);
   d = await camille.post(`/learners/${t}/ai/outing`, { minutes: 30 });
   assert.equal(d.advice.length, 2);
   assert.equal(d.advice.find((a) => !a.lesson).goals[0], 'Regarder loin');

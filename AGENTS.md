@@ -15,7 +15,7 @@ Application web familiale pour transmettre la conduite **pratique**. La théorie
 - `public/js/views/` : une vue par page, qui exporte `render(root, ...args)` et peut renvoyer une fonction de nettoyage. `learner.js` : morceaux communs au suivi. `scene.js` : la vue à travers le pare-brise (accueil, connexion, chrono, étape franchie). `outbox.js` : sorties en attente de réseau. `store.js` : tout ce que l'appareil garde.
 
 ## Règles à ne pas casser
-- **L'enfant ne modifie rien.** Le contrôle est sur le serveur ; toute nouvelle route d'écriture s'ajoute à la liste du test « lecture seule ».
+- **L'enfant ne modifie que ses propres commentaires (et son ressenti).** Le niveau officiel, le programme et les sorties restent réservés aux parents. Le contrôle est sur le serveur ; toute nouvelle route d'écriture s'ajoute à la liste du test « lecture seule ».
 - **Une famille ne voit jamais une autre.** Toujours passer par `learnerFor` / `lessonFor`, jamais par un identifiant brut.
 - **Trois niveaux au plus** : étape, leçon, sous-leçon. Le niveau d'une leçon est celui de sa dernière remarque qui en porte un ; il n'est pas stocké.
 - **L'IA propose, le parent valide.** Rien n'entre au programme sans clic. Le prénom de l'enfant ne part jamais chez un fournisseur (`masker`).

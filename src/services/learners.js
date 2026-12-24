@@ -25,9 +25,23 @@ function owned(table, user, id) {
   if (!row || user.kind !== 'parent') throw new HttpError(404, 'Introuvable : la page a peut-être changé entre-temps.');
   return row;
 }
+/** Une ligne visible par un membre de la famille (parent ou l'élève lui-même). */
+function ownedByMember(table, user, id) {
+  const row = q.one(
+    user.kind === 'parent'
+      ? `SELECT t.*, l.uuid AS learner_uuid FROM ${table} t JOIN learners l ON l.id = t.learner_id WHERE t.uuid = ? AND l.family_id = ?`
+      : `SELECT t.*, l.uuid AS learner_uuid FROM ${table} t JOIN learners l ON l.id = t.learner_id WHERE t.uuid = ? AND l.user_id = ?`,
+    String(id),
+    user.kind === 'parent' ? user.family_id : user.id
+  );
+  if (!row) throw new HttpError(404, 'Introuvable : la page a peut-être changé entre-temps.');
+  return row;
+}
 export const lessonFor = (user, id) => owned('lessons', user, id);
 export const driveFor = (user, id) => owned('drives', user, id);
-export const remarkFor = (user, id) => owned('remarks', user, id);
+export const memberLessonFor = (user, id) => ownedByMember('lessons', user, id);
+export const memberDriveFor = (user, id) => ownedByMember('drives', user, id);
+export const remarkFor = (user, id) => ownedByMember('remarks', user, id);
 
 // ---------------------------------------------------------------- lecture
 
@@ -108,7 +122,7 @@ export function detail(l) {
     drives: drives.map((d) => ({ id: d.uuid, date: d.happened_on, minutes: d.minutes, km: d.km, tags: jsonParse(d.tags, []), note: d.note, author: authors.get(d.author_id) || null })),
     remarks: q
       .all('SELECT * FROM remarks WHERE learner_id = ? ORDER BY happened_on DESC, id DESC', l.id)
-      .map((r) => ({ id: r.uuid, lesson: lessonIds.get(r.lesson_id) || null, drive: driveIds.get(r.drive_id) || null, title: r.title, level: r.level, text: r.text, date: r.happened_on, author: authors.get(r.author_id) || null })),
+      .map((r) => ({ id: r.uuid, lesson: lessonIds.get(r.lesson_id) || null, drive: driveIds.get(r.drive_id) || null, title: r.title, level: r.level, text: r.text, date: r.happened_on, author: authors.get(r.author_id) || null, authorKind: r.author_kind })),
     advice: q
       .all('SELECT a.uuid, a.lesson_id, a.content, a.created_at FROM advice a WHERE a.learner_id = ? ORDER BY a.id DESC', l.id)
       .map((a) => ({ id: a.uuid, lesson: lessonIds.get(a.lesson_id) || null, ...jsonParse(a.content, {}), createdAt: a.created_at })),
@@ -254,10 +268,10 @@ export function moveLesson(row, { dir, parent }) {
 
 // ---------------------------------------------------------------- remarques et sorties
 
-/** Le niveau d'une leçon est celui de sa remarque la plus récente qui en porte un. */
+/** Le niveau d'une leçon est celui de sa remarque parentale la plus récente qui en porte un. */
 function refreshLevel(lessonId) {
   if (!lessonId) return;
-  const r = q.one('SELECT level FROM remarks WHERE lesson_id = ? AND level IS NOT NULL ORDER BY happened_on DESC, id DESC LIMIT 1', lessonId);
+  const r = q.one("SELECT level FROM remarks WHERE lesson_id = ? AND level IS NOT NULL AND author_kind = 'parent' ORDER BY happened_on DESC, id DESC LIMIT 1", lessonId);
   q.run('UPDATE lessons SET level = ? WHERE id = ?', r?.level || 'todo', lessonId);
 }
 
@@ -279,24 +293,61 @@ export function addRemark(user, lesson, body, { driveId = null, date = pastDate(
   const { level, text } = remarkFields(body);
   if (!level && !text) throw new HttpError(400, 'Écris une remarque ou choisis un niveau.');
   tx(() => {
-    q.run('INSERT INTO remarks (uuid, learner_id, lesson_id, drive_id, author_id, title, level, text, happened_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', uuid(), lesson.learner_id, lesson.id, driveId, user.id, lesson.title, level, text, date);
-    refreshLevel(lesson.id);
+    q.run(
+      'INSERT INTO remarks (uuid, learner_id, lesson_id, drive_id, author_id, author_kind, title, level, text, happened_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      uuid(),
+      lesson.learner_id,
+      lesson.id,
+      driveId,
+      user.id,
+      user.kind,
+      lesson.title,
+      level,
+      text,
+      date
+    );
+    if (user.kind === 'parent') refreshLevel(lesson.id);
   });
 }
 
-export function updateRemark(row, body) {
-  const f = remarkFields({ level: row.level, text: row.text, ...body });
-  if (!f.level && !f.text) throw new HttpError(400, 'Écris une remarque ou choisis un niveau.');
+export function addDriveRemark(user, drive, body) {
+  const text = cleanText(body.text, 2000);
+  if (!text) throw new HttpError(400, 'Écris un commentaire.');
+  q.run(
+    'INSERT INTO remarks (uuid, learner_id, lesson_id, drive_id, author_id, author_kind, title, level, text, happened_on) VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, ?, ?)',
+    uuid(),
+    drive.learner_id,
+    drive.id,
+    user.id,
+    user.kind,
+    '',
+    text,
+    drive.happened_on
+  );
+}
+
+export function updateRemark(user, row, body) {
+  if (user.kind === 'learner' && (row.author_kind !== 'learner' || row.author_id !== user.id)) {
+    throw new HttpError(403, 'Tu ne peux modifier que tes propres commentaires.');
+  }
+  if (user.kind === 'parent' && row.author_kind === 'learner') {
+    throw new HttpError(403, 'Seul l’élève peut modifier son commentaire.');
+  }
+  const f = remarkFields({ level: row.lesson_id ? row.level : null, text: row.text, ...body, ...(row.lesson_id ? {} : { level: null }) });
+  if (!f.level && !f.text) throw new HttpError(400, row.lesson_id ? 'Écris une remarque ou choisis un niveau.' : 'Écris un commentaire.');
   tx(() => {
     q.run('UPDATE remarks SET level = ?, text = ? WHERE id = ?', f.level, f.text, row.id);
-    refreshLevel(row.lesson_id);
+    if (row.author_kind === 'parent') refreshLevel(row.lesson_id);
   });
 }
 
-export function deleteRemark(row) {
+export function deleteRemark(user, row) {
+  if (user.kind === 'learner' && (row.author_kind !== 'learner' || row.author_id !== user.id)) {
+    throw new HttpError(403, 'Tu ne peux supprimer que tes propres commentaires.');
+  }
   tx(() => {
     q.run('DELETE FROM remarks WHERE id = ?', row.id);
-    refreshLevel(row.lesson_id);
+    if (row.author_kind === 'parent') refreshLevel(row.lesson_id);
   });
 }
 

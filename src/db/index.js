@@ -9,7 +9,10 @@ db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeou
 db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));
 
 // Colonnes ajoutées après la première version : [table, colonne, définition]. Une base existante les reçoit au démarrage.
-const ADDED = [['lessons', 'planned', 'INTEGER NOT NULL DEFAULT 0']];
+const ADDED = [
+  ['lessons', 'planned', 'INTEGER NOT NULL DEFAULT 0'],
+  ['remarks', 'author_kind', "TEXT NOT NULL DEFAULT 'parent' CHECK (author_kind IN ('parent', 'learner'))"],
+];
 for (const [table, column, type] of ADDED) {
   if (db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) continue;
   db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);

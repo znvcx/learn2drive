@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS remarks (
   lesson_id   INTEGER REFERENCES lessons(id) ON DELETE SET NULL,
   drive_id    INTEGER REFERENCES drives(id) ON DELETE CASCADE,
   author_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  author_kind TEXT NOT NULL DEFAULT 'parent' CHECK (author_kind IN ('parent', 'learner')),
   title       TEXT NOT NULL DEFAULT '',
   level       TEXT CHECK (level IN ('todo', 'rework', 'progress', 'acquired')),
   text        TEXT NOT NULL DEFAULT '',
