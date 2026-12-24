@@ -81,10 +81,11 @@ router.delete('/learners/:id', (req, res) => {
 router.post('/learners/:id/plan', (req, res) => {
   const l = learner(req);
   const stages = req.body.builtin === true ? programFor(l) : req.body.stages;
-  if (!Array.isArray(stages) || !stages.length) throw new HttpError(400, 'Ce programme est vide.');
   const safe = (list) => (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object').map((x) => ({ ...L.lessonFields(x), lessons: safe(x.lessons) }));
-  if (req.body.mode === 'append') L.insertTree(l.id, null, safe(stages));
-  else L.replacePlan(l, safe(stages));
+  const tree = safe(stages);
+  if (!tree.length) throw new HttpError(400, 'Ce programme est vide.');
+  if (req.body.mode === 'append') L.insertTree(l.id, null, tree);
+  else L.replacePlan(l, tree);
   send(req, res, l.uuid);
 });
 

@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-24",
+    "changes": [
+      "Un programme sans étape valable est refusé avant de remplacer le programme actuel."
+    ]
+  },
+  {
     "version": "0.1.1",
     "date": "2026-12-22",
     "changes": [
