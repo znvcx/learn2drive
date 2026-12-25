@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-25",
+    "changes": [
+      "Tes dates mal saisies sont mieux détectées."
+    ]
+  },
+  {
     "version": "0.1.2",
     "date": "2026-12-25",
     "changes": [

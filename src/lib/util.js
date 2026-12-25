@@ -22,7 +22,7 @@ export const cleanText = (v, max = 500) =>
 
 /** Date AAAA-MM-JJ réelle, ou null si vide. Lève une erreur si elle est fausse. */
 export function cleanDate(v, label = 'La date') {
-  const s = cleanText(v, 10);
+  const s = String(v ?? '').trim();
   if (!s) return null;
   const d = new Date(`${s}T12:00:00Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) throw new HttpError(400, `${label} n'est pas valable.`);
