@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-25",
     "changes": [
+      "L’application continue à s’afficher même si la mémoire hors ligne refuse d’enregistrer un fichier.",
       "Tu retrouves plus vite l’interface à jour quand le réseau répond.",
       "Tes dates mal saisies sont mieux détectées."
     ]
