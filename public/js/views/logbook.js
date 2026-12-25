@@ -4,27 +4,41 @@ import { isParent, loadDetail } from '../state.js';
 import { $, busy, confirmBox, day, dialog, duration, esc, glyph, icon, km, plural, tagPicker, TAGS, today, toast } from '../ui.js';
 import { apply, isMe, lessonHref, remarksList, wireRemarks } from '../learner.js';
 
+const PAGE = 30;
+const shown = new Map();
+
 export async function render(root, id) {
   const d = await loadDetail(id);
   const { stats } = d;
   const p = isParent();
-  const loose = d.remarks.filter((r) => !r.drive);
-  const months = [...Map.groupBy(d.drives, (x) => x.date.slice(0, 7)).values()];
-  const tags = Object.keys(TAGS)
-    .map((t) => [t, d.drives.filter((x) => x.tags.includes(t)).length])
-    .filter(([, n]) => n)
-    .sort((a, b) => b[1] - a[1]);
+  const byDrive = Map.groupBy(d.remarks, (r) => r.drive || null);
+  const loose = byDrive.get(null) || [];
+  const tagCounts = new Map();
+  for (const x of d.drives) for (const t of x.tags) tagCounts.set(t, (tagCounts.get(t) || 0) + 1);
+  const tags = [...tagCounts.entries()].filter(([t]) => Object.hasOwn(TAGS, t)).sort((a, b) => b[1] - a[1]);
+  const allMonths = Map.groupBy(d.drives, (x) => x.date.slice(0, 7));
+  const renderDrives = () => {
+    const limit = shown.get(id) || PAGE;
+    const months = [...Map.groupBy(d.drives.slice(0, limit), (x) => x.date.slice(0, 7)).entries()];
+    const rest = d.drives.length - limit;
+    return `${months.map(([k, list]) => month(d, list, allMonths.get(k), p, byDrive)).join('')}${rest > 0 ? `<p><button type="button" class="btn" data-more>Voir les sorties précédentes (${rest})</button></p>` : ''}`;
+  };
   root.innerHTML = `<div class="spread"><h1 class="h1">Le carnet</h1><div class="row">${p ? `<a class="btn btn-main" href="#/l/${id}/drive">${icon('plus')}Noter une sortie</a>` : ''}${d.drives.length ? `<a class="btn" href="api/learners/${id}/drives.csv" download>${icon('download')}Exporter (tableur)</a>` : ''}</div></div>
     ${
       d.drives.length
         ? `<p>${plural(stats.drives, 'sortie')}, ${km(stats.km)}${stats.minutes ? `, ${duration(stats.minutes)} au volant` : ''}.</p>
       ${tags.length ? `<section class="stack" style="gap:.6rem"><h2 class="h3">Conditions déjà rencontrées</h2><ul class="row">${tags.map(([t, n]) => `<li class="tag">${TAGS[t]} : ${plural(n, 'sortie')}</li>`).join('')}</ul></section>` : ''}
-      <div>${months.map((list) => month(d, list, p)).join('')}</div>`
+      <div data-drives>${renderDrives()}</div>`
         : `<p>${isMe() ? 'Tes sorties apparaîtront ici.' : 'Chaque sortie notée apparaît ici, avec sa durée, ses kilomètres et tes remarques.'}</p>`
     }
     ${loose.length ? `<section class="sec" style="border-top:1px solid var(--line);padding-top:1.3rem"><h2 class="h2">Remarques hors sortie</h2>${remarksList(loose.slice(0, 30), { d })}</section>` : ''}`;
   wireRemarks(root, d);
   root.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-more]')) {
+      shown.set(id, (shown.get(id) || PAGE) + PAGE);
+      $('[data-drives]', root).innerHTML = renderDrives();
+      return;
+    }
     const li = e.target.closest('[data-drive]');
     const x = li && d.drives.find((y) => y.id === li.dataset.drive);
     if (!x) return;
@@ -36,13 +50,13 @@ export async function render(root, id) {
 }
 
 const sum = (list, k) => list.reduce((n, x) => n + (x[k] || 0), 0);
-const month = (d, list, p) => {
-  const total = [plural(list.length, 'sortie'), sum(list, 'km') && km(sum(list, 'km')), sum(list, 'minutes') && duration(sum(list, 'minutes'))].filter(Boolean).join(', ');
-  return `<section class="sec"><h2 class="h2 month">${esc(new Date(`${list[0].date}T12:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}</h2><p class="muted">${total}</p><ul class="drives">${list.map((x) => entry(d, x, p)).join('')}</ul></section>`;
+const month = (d, list, all, p, byDrive) => {
+  const total = [plural(all.length, 'sortie'), sum(all, 'km') && km(sum(all, 'km')), sum(all, 'minutes') && duration(sum(all, 'minutes'))].filter(Boolean).join(', ');
+  return `<section class="sec"><h2 class="h2 month">${esc(new Date(`${list[0].date}T12:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}</h2><p class="muted">${total}</p><ul class="drives">${list.map((x) => entry(d, x, p, byDrive)).join('')}</ul></section>`;
 };
 
-const entry = (d, x, p) => {
-  const all = d.remarks.filter((r) => r.drive === x.id);
+const entry = (d, x, p, byDrive) => {
+  const all = byDrive.get(x.id) || [];
   const remarks = all.filter((r) => r.text);
   const marks = all.filter((r) => !r.text);
   return `<li data-drive="${esc(x.id)}"><div class="spread"><h3 class="h2">${esc(day(x.date))}</h3>${p ? `<span class="tools"><button type="button" class="icon-btn" data-edit aria-label="Modifier la sortie">${icon('pencil')}</button><button type="button" class="icon-btn" data-del aria-label="Supprimer la sortie">${icon('trash')}</button></span>` : ''}</div>
