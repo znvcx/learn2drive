@@ -38,7 +38,6 @@ export function tryDecrypt(payload, context) {
 }
 
 export const engineKeyContext = (engineUuid) => `ai_engine:${engineUuid}`;
-export const settingContext = (name) => `setting:${name}`;
 
 const SCRYPT_V1 = { N: 16384, r: 8, p: 1 };
 const SCRYPT_V2 = { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };

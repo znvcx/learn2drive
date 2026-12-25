@@ -11,7 +11,6 @@ export const state = {
 };
 
 export const isParent = () => state.me?.user.kind === 'parent';
-export const canUseAI = () => isParent() && state.me.ai.available;
 /** Pages lisibles sans compte. */
 export const isPublicPage = (hash) => /^#\/(about$|changelog$|invite\/|reset-password\/)/.test(hash);
 /** Recharge le compte et la coque (connexion, déconnexion, changement de famille). */

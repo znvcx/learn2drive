@@ -45,27 +45,28 @@ router.get('/learners/:id/drives.csv', (req, res) => {
 
 // ---------------------------------------------------------------- remarques (parent ou élève)
 
-const sendMember = (req, res, uuid, extra) => res.json({ ...L.detail(L.learnerFor(req.user, uuid)), ...extra });
+/** Après chaque changement, le suivi complet : l'écran se met à jour sans autre appel. */
+const send = (req, res, learnerUuid, extra = {}) => res.json({ ...L.detail(L.learnerFor(req.user, learnerUuid)), ...extra });
 
 router.post('/lessons/:id/remarks', (req, res) => {
   const row = L.memberLessonFor(req.user, req.params.id);
   L.addRemark(req.user, row, req.body);
-  sendMember(req, res, row.learner_uuid);
+  send(req, res, row.learner_uuid);
 });
 router.post('/drives/:id/remarks', (req, res) => {
   const row = L.memberDriveFor(req.user, req.params.id);
   L.addDriveRemark(req.user, row, req.body);
-  sendMember(req, res, row.learner_uuid);
+  send(req, res, row.learner_uuid);
 });
 router.patch('/remarks/:id', (req, res) => {
   const row = L.remarkFor(req.user, req.params.id);
   L.updateRemark(req.user, row, req.body);
-  sendMember(req, res, row.learner_uuid);
+  send(req, res, row.learner_uuid);
 });
 router.delete('/remarks/:id', (req, res) => {
   const row = L.remarkFor(req.user, req.params.id);
   L.deleteRemark(req.user, row);
-  sendMember(req, res, row.learner_uuid);
+  send(req, res, row.learner_uuid);
 });
 
 // ---------------------------------------------------------------- à partir d'ici : parents seulement
@@ -97,8 +98,6 @@ router.post('/family/members/:id/reset-link', (req, res) => {
 });
 
 const learner = (req) => L.learnerFor(req.user, req.params.id);
-/** Après chaque changement, le suivi complet : l'écran se met à jour sans autre appel. */
-const send = (req, res, learnerUuid, extra = {}) => res.json({ ...L.detail(L.learnerFor(req.user, learnerUuid)), ...extra });
 
 router.post('/learners', (req, res) => {
   const l = L.createLearner(req.user, req.body);
