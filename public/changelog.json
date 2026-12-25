@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-25",
     "changes": [
+      "Tu retrouves plus vite l’interface à jour quand le réseau répond.",
       "Tes dates mal saisies sont mieux détectées."
     ]
   },

@@ -82,14 +82,16 @@ async function networkFirst(request, cacheKey = request) {
     return hit && res.status >= 500 ? hit : res;
   });
   if (!hit) return fresh;
+  const answer = fresh.catch(() => hit);
+  if (Date.now() < slowUntil) return hit;
+  let timer;
   const wait = new Promise((resolve) => {
-    setTimeout(() => {
+    timer = setTimeout(() => {
       slowUntil = Date.now() + 30_000;
       resolve(hit);
     }, PATIENCE);
   });
-  const answer = fresh.catch(() => hit);
-  return Date.now() < slowUntil ? hit : Promise.race([answer, wait]);
+  return Promise.race([answer, wait]).finally(() => clearTimeout(timer));
 }
 
 async function cacheFirst(request) {
