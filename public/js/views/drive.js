@@ -46,7 +46,7 @@ export async function render(root, id) {
   const plan = d.advice.find((a) => !a.lesson);
   root.innerHTML = `
     <div class="stack"><a class="crumb" href="#/l/${id}">${icon('back')}Retour</a><h1 class="h1">Sortie ${esc(de(d.learner.name))}</h1></div>
-    <details class="panel" ${!d.drives.length ? 'open' : ''}><summary class="h2">Avant de partir</summary><p class="notice">C’est toi, sur le siège passager, qui remplis cette page, et seulement à l’arrêt.</p><ul class="stack">${d.country.rules.map((r) => `<li class="check"><input type="checkbox" aria-label="Vérifié"><span>${esc(r)}</span></li>`).join('')}</ul>
+    <details class="panel" ${!d.drives.length ? 'open' : ''}><summary class="h2">Avant de partir</summary><p class="notice">C’est toi, sur le siège passager, qui remplis cette page, et seulement à l’arrêt.</p><ul class="stack">${d.country.rules.map((r) => `<li><label class="check"><input type="checkbox"><span>${esc(r)}</span></label></li>`).join('')}</ul>
       ${d.country.source ? `<p class="small muted">Source : <a href="${esc(d.country.source.url)}" target="_blank" rel="noopener noreferrer">${esc(d.country.source.label)}</a></p>` : ''}</details>
     ${forgot ? '<p class="notice">Le chrono était resté en marche. Indique la durée toi-même, dans le bilan.</p>' : ''}
     <div class="stack" style="gap:.6rem">${roadTimer('<b data-clock>0:00</b><button type="button" class="btn" data-timer></button>')}<p class="muted small" data-hint></p></div>
@@ -179,14 +179,23 @@ export async function render(root, id) {
   $('[data-add]', root).addEventListener('click', () => {
     const taken = new Set(draft.items.map((x) => x.lesson));
     const stages = d.lessons.filter((x) => x.depth === 0);
-    const box = dialog(`<h2 class="h2">Ajouter une leçon</h2><input type="search" placeholder="Chercher : rond-point, créneau…" aria-label="Chercher une leçon">${stages.map((s) => `<section data-group><h3 class="h3">${esc(s.title)}</h3><ul class="lessons">${d.lessons.filter((x) => x.stage === s.id && x.leaf && !taken.has(x.id)).map((x) => `<li><a href="#" role="button" data-pick="${esc(x.id)}">${glyph(x.level)}<span class="lt">${esc(x.title)}</span>${icon('plus')}</a></li>`).join('')}</ul></section>`).join('')}`, 'Ajouter une leçon');
+    const box = dialog(`<h2 class="h2">Ajouter une leçon</h2><input type="search" placeholder="Chercher : rond-point, créneau…" aria-label="Chercher une leçon"><p class="muted" data-none role="status" hidden>Aucune leçon ne correspond.</p>${stages.map((s) => `<section data-group><h3 class="h3">${esc(s.title)}</h3><ul class="lessons">${d.lessons.filter((x) => x.stage === s.id && x.leaf && !taken.has(x.id)).map((x) => `<li><a href="#" role="button" data-pick="${esc(x.id)}">${glyph(x.level)}<span class="lt">${esc(x.title)}</span>${icon('plus')}</a></li>`).join('')}</ul></section>`).join('')}`, 'Ajouter une leçon');
     $('input', box).addEventListener('input', (e) => {
       const q = norm(e.target.value.trim());
+      let any = false;
       $$('[data-group]', box).forEach((g) => {
         const rows = $$('li', g);
         rows.forEach((r) => (r.hidden = !norm(r.textContent).includes(q)));
         g.hidden = rows.every((r) => r.hidden);
+        any ||= !g.hidden;
       });
+      $('[data-none]', box).hidden = any;
+    });
+    box.addEventListener('keydown', (e) => {
+      const a = e.key === ' ' && e.target.closest('[data-pick]');
+      if (!a) return;
+      e.preventDefault();
+      a.click();
     });
     box.addEventListener('click', (e) => {
       const a = e.target.closest('[data-pick]');
