@@ -1,6 +1,6 @@
 {
   "name": "learn2drive",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Apprendre à conduire en famille : un programme étape par étape, un suivi par enfant, et une IA (ta clé) pour préparer la prochaine sortie.",
   "type": "module",
