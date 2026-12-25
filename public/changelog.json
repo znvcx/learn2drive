@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-25",
     "changes": [
+      "Un peu de ménage en coulisses pour garder les vérifications de mot de passe fiables.",
       "Tu peux maintenant toucher le texte des vérifications avant de partir pour les cocher, et la recherche de leçons indique quand rien ne correspond."
     ]
   },
