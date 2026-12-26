@@ -154,6 +154,7 @@ test('leçons : ajouter, ranger, déplacer, supprimer, trois niveaux au plus', a
   assert.equal((await camille.call('POST', `/lessons/${top}/move`, { parent: low })).status, 400);
   assert.equal((await camille.call('POST', `/lessons/${top}/move`, { parent: d.lessons[0].id })).status, 400);
   assert.equal((await camille.call('POST', `/learners/${id}/lessons`, { title: ' ' })).status, 400);
+  assert.equal((await camille.call('POST', `/learners/${id}/lessons`, { title: 'Étape', lessons: [null] })).status, 400);
   d = await camille.post(`/lessons/${top}/move`, { dir: 'up' });
   const stages = d.lessons.filter((l) => l.depth === 0);
   assert.equal(stages.at(-2).id, top);

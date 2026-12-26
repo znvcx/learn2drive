@@ -209,6 +209,7 @@ export function insertTree(learnerId, parentId, nodes) {
     let position = endOf(learnerId, parent);
     for (const n of list) {
       if (left-- <= 0) throw new HttpError(400, `Un programme compte ${MAX_LESSONS} leçons au plus.`);
+      if (!n || typeof n !== 'object' || Array.isArray(n)) throw new HttpError(400, 'Chaque leçon doit être un objet.');
       if (n.lessons !== undefined && !Array.isArray(n.lessons)) throw new HttpError(400, 'Les sous-leçons doivent être fournies dans une liste.');
       const f = lessonFields(n);
       const id = uuid();
