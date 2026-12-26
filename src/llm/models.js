@@ -1,7 +1,7 @@
 // Modèles qu'une clé permet d'utiliser, demandés au fournisseur.
 import Anthropic from '@anthropic-ai/sdk';
 import { PROVIDERS, baseUrlFor, providerName } from './index.js';
-import { LLMError, apiError, httpError, redactSecret } from './errors.js';
+import { LLMError, apiError, httpError, readJSON, redactSecret } from './errors.js';
 import { knownPrice, learnPrices, perMillion, refreshPrices } from './pricing.js';
 import { safeRequest } from '../lib/net.js';
 
@@ -12,7 +12,7 @@ const NOT_OPENAI_CHAT = /codex|-pro(-|$)|^(?!gpt-|o\d|chatgpt-)/i;
 
 async function getJSON(provider, url, headers, apiKey) {
   const res = await safeRequest(url, { method: 'GET', headers, timeout: 20_000, maxBytes: 12 * 1024 * 1024 });
-  if (res.ok) return res.json();
+  if (res.ok) return readJSON(provider, res);
   if (res.status === 404) throw new LLMError('Ce serveur ne donne pas la liste de ses modèles.', { status: 404, provider });
   throw await httpError(provider, res, apiKey);
 }

@@ -1,4 +1,4 @@
-import { httpError } from '../errors.js';
+import { httpError, readJSON } from '../errors.js';
 
 /**
  * Réflexion réduite au minimum : comprendre une demande et classer une liste n'en demandent pas beaucoup,
@@ -35,7 +35,7 @@ export async function complete({ apiKey, model }, { system, prompt, maxTokens, t
     signal: AbortSignal.timeout(240_000),
   });
   if (!res.ok) throw await httpError('gemini', res, apiKey);
-  const data = await res.json();
+  const data = await readJSON('gemini', res);
   const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
   // Les jetons de réflexion sont facturés comme des jetons de sortie.
   const u = data.usageMetadata || {};

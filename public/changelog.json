@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "Amélioration de la clarté des messages d'erreur lorsque le service d'IA répond de façon inattendue.",
       "Les nombres saisis avec une virgule ou effacés avec des espaces sont maintenant bien pris en compte dans les réglages.",
       "Un peu plus de rigueur quand tu ajoutes des leçons.",
       "Les messages d’erreur sont plus clairs en français quand un fournisseur d’IA tarde à répondre lors du choix du modèle.",

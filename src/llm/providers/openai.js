@@ -1,4 +1,4 @@
-import { httpError } from '../errors.js';
+import { httpError, readJSON } from '../errors.js';
 import { safeRequest } from '../../lib/net.js';
 
 /** OpenAI officiel, ou tout serveur compatible (Mistral, OpenRouter, Ollama, LM Studio…). */
@@ -33,7 +33,7 @@ export async function complete({ apiKey, model, baseUrl, provider }, { system, p
     ? await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(240_000) })
     : await safeRequest(url, { headers, body: JSON.stringify(body), timeout: 240_000 });
   if (!res.ok) throw await httpError(provider, res, apiKey);
-  const data = await res.json();
+  const data = await readJSON(provider, res);
   const text = data.choices?.[0]?.message?.content ?? '';
   const u = data.usage || {};
   return { text, usage: { input: u.prompt_tokens || 0, output: u.completion_tokens || 0 } };

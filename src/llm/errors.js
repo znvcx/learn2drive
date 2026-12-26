@@ -34,6 +34,17 @@ export function redactSecret(text, apiKey) {
     .replace(/\bAIza[0-9A-Za-z_-]{16,}/g, 'AIza***');
 }
 
+/** Lit le JSON d'une réponse 2xx, ou lève une LLMError lisible si le serveur renvoie autre chose (page HTML, réponse coupée). */
+export async function readJSON(provider, res) {
+  try {
+    return await res.json();
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err;
+    const who = NAMES[provider] || provider;
+    throw new LLMError(`${who} a renvoyé une réponse illisible (JSON attendu).`, { provider });
+  }
+}
+
 export async function httpError(provider, res, apiKey = '') {
   let detail = '';
   try {
