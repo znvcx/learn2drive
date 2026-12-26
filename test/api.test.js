@@ -231,6 +231,12 @@ test('IA : programme, compléments, sous-leçons et conseils', async () => {
   const cleared = await camille.patch(`/me/engines/${eng.id}`, { priceIn: '   ', priceOut: '   ' });
   assert.equal(cleared.price, null);
 
+  const eng2 = await camille.post('/me/engines', { provider: 'openai_compatible', baseUrl: app.llm.url, model: 'faux-2', isDefault: true });
+  assert.equal(eng2.isDefault, true);
+  assert.deepEqual((await camille.get('/me/engines')).engines.map((e) => e.isDefault), [true, false]);
+  await camille.del(`/me/engines/${eng2.id}`);
+  assert.equal((await camille.get('/me/engines')).engines[0].isDefault, true);
+
   app.llm.reply = () => ({ stages: [{ title: 'Démarrer', goal: 'g', lessons: [{ title: 'Un', how: ['a', 'b'] }, { goal: 'sans titre' }] }, { title: 'Vide', lessons: [] }] });
   const plan = await camille.post(`/learners/${id}/ai/plan`, { wish: 'Noa a peur des ronds-points' });
   assert.equal(plan.stages.length, 1);

@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "L’enregistrement et le changement de moteur d’IA par défaut restent plus fiables si plusieurs actions se suivent.",
       "Un peu de ménage en coulisses pour garder l'application légère.",
       "Un peu de ménage en coulisses pour renforcer la fiabilité de tes réglages.",
       "Un message clair s'affiche désormais quand aucune leçon ne peut être ajoutée à une sortie.",

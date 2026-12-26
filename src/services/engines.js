@@ -100,49 +100,61 @@ async function validate(body, existing) {
   };
 }
 
+function engineCount(userId) {
+  const [w, p] = ownerClause(userId);
+  return q.one(`SELECT COUNT(*) AS n FROM ai_engines WHERE ${w}`, ...p).n;
+}
+
 export async function addEngine(userId, body) {
-  if (listEngines(userId).length >= 12) throw new HttpError(400, 'Douze moteurs au maximum.');
+  if (engineCount(userId) >= 12) throw new HttpError(400, 'Douze moteurs au maximum.');
   const v = await validate(body);
   const id = uuid();
-  const first = listEngines(userId).length === 0;
-  q.run(
-    `INSERT INTO ai_engines (uuid, user_id, provider, model, label, api_key_enc, key_hint, base_url, is_default, price_in, price_out)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    id,
-    userId,
-    v.provider,
-    v.model,
-    v.label,
-    v.apiKey ? encrypt(v.apiKey, engineKeyContext(id)) : null,
-    v.apiKey ? keyHint(v.apiKey) : null,
-    v.baseUrl,
-    first || body.isDefault ? 1 : 0,
-    v.priceIn,
-    v.priceOut
-  );
-  if (body.isDefault && !first) setDefault(userId, id);
-  return publicEngine(q.one('SELECT * FROM ai_engines WHERE uuid = ?', id));
+  return tx(() => {
+    const count = engineCount(userId);
+    if (count >= 12) throw new HttpError(400, 'Douze moteurs au maximum.');
+    const first = count === 0;
+    q.run(
+      `INSERT INTO ai_engines (uuid, user_id, provider, model, label, api_key_enc, key_hint, base_url, is_default, price_in, price_out)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      userId,
+      v.provider,
+      v.model,
+      v.label,
+      v.apiKey ? encrypt(v.apiKey, engineKeyContext(id)) : null,
+      v.apiKey ? keyHint(v.apiKey) : null,
+      v.baseUrl,
+      first || body.isDefault ? 1 : 0,
+      v.priceIn,
+      v.priceOut
+    );
+    if (body.isDefault && !first) setDefault(userId, id);
+    return publicEngine(q.one('SELECT * FROM ai_engines WHERE uuid = ?', id));
+  });
 }
 
 export async function updateEngine(userId, engineUuid, body) {
   const row = findOwned(userId, engineUuid);
   const v = await validate(body, row);
   const keyChanged = v.apiKey !== undefined && v.apiKey !== '';
-  q.run(
-    `UPDATE ai_engines SET provider = ?, model = ?, label = ?, base_url = ?, price_in = ?, price_out = ?,
-       api_key_enc = COALESCE(?, api_key_enc), key_hint = COALESCE(?, key_hint), status = 'ok', last_error = NULL WHERE id = ?`,
-    v.provider,
-    v.model,
-    v.label,
-    v.baseUrl,
-    v.priceIn,
-    v.priceOut,
-    keyChanged ? encrypt(v.apiKey, engineKeyContext(row.uuid)) : null,
-    keyChanged ? keyHint(v.apiKey) : null,
-    row.id
-  );
-  if (body.isDefault) setDefault(userId, row.uuid);
-  return publicEngine(q.one('SELECT * FROM ai_engines WHERE id = ?', row.id));
+  return tx(() => {
+    const current = findOwned(userId, engineUuid);
+    q.run(
+      `UPDATE ai_engines SET provider = ?, model = ?, label = ?, base_url = ?, price_in = ?, price_out = ?,
+         api_key_enc = COALESCE(?, api_key_enc), key_hint = COALESCE(?, key_hint), status = 'ok', last_error = NULL WHERE id = ?`,
+      v.provider,
+      v.model,
+      v.label,
+      v.baseUrl,
+      v.priceIn,
+      v.priceOut,
+      keyChanged ? encrypt(v.apiKey, engineKeyContext(current.uuid)) : null,
+      keyChanged ? keyHint(v.apiKey) : null,
+      current.id
+    );
+    if (body.isDefault) setDefault(userId, current.uuid);
+    return publicEngine(q.one('SELECT * FROM ai_engines WHERE id = ?', current.id));
+  });
 }
 
 export function setDefault(userId, engineUuid) {
@@ -155,12 +167,14 @@ export function setDefault(userId, engineUuid) {
 }
 
 export function removeEngine(userId, engineUuid) {
-  const row = findOwned(userId, engineUuid);
-  q.run('DELETE FROM ai_engines WHERE id = ?', row.id);
-  if (row.is_default) {
-    const [w, p] = ownerClause(userId);
-    q.run(`UPDATE ai_engines SET is_default = 1 WHERE id = (SELECT id FROM ai_engines WHERE ${w} ORDER BY id LIMIT 1)`, ...p);
-  }
+  tx(() => {
+    const row = findOwned(userId, engineUuid);
+    q.run('DELETE FROM ai_engines WHERE id = ?', row.id);
+    if (row.is_default) {
+      const [w, p] = ownerClause(userId);
+      q.run(`UPDATE ai_engines SET is_default = 1 WHERE id = (SELECT id FROM ai_engines WHERE ${w} ORDER BY id LIMIT 1)`, ...p);
+    }
+  });
 }
 
 /** Essai réel d'un moteur : une petite question, réponse JSON attendue. */
