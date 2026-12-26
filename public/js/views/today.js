@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { store } from '../store.js';
 import { isParent, loadDetail } from '../state.js';
 import { $, day, daysTo, duration, esc, glyph, icon, km, plural, TAGS } from '../ui.js';
-import { adviceBox, apply, askAI, editLearner, find, isMe, lastRemark, leavesOf, lessonHref, nextItems, same, wireAdvice } from '../learner.js';
+import { adviceBox, apply, askAI, editLearner, find, isMe, lastRemark, lessonHref, nextItems, same, wireAdvice } from '../learner.js';
 import { firstTime, scene } from '../scene.js';
 
 const addMonths = (d, n) => {
@@ -78,10 +78,19 @@ export async function render(root, id) {
 
 /** L'avancement comme une route : une portion par étape, la voiture sur celle en cours. */
 function strip(d) {
-  const stages = d.lessons.filter((x) => x.depth === 0);
+  const stages = [];
+  const leavesByStage = new Map();
+  for (const x of d.lessons) {
+    if (x.depth === 0) stages.push(x);
+    if (x.leaf) {
+      let s = leavesByStage.get(x.stage);
+      if (!s) leavesByStage.set(x.stage, (s = []));
+      s.push(x);
+    }
+  }
   return `<nav class="strip" aria-label="Avancement par étape"><div class="strip-road">${stages
     .map((s, i) => {
-      const leaves = leavesOf(d, s.id);
+      const leaves = leavesByStage.get(s.id) || [];
       const done = leaves.filter((x) => x.level === 'acquired').length;
       return `<a href="${lessonHref(d, s.id)}" style="--done:${Math.round((done / leaves.length) * 100)}%" ${s.id === d.focus.stage ? 'aria-current="step"' : ''} title="${i + 1}. ${esc(s.title)}" aria-label="Étape ${i + 1}, ${esc(s.title)} : ${done} acquis sur ${leaves.length}"></a>`;
     })

@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "L'affichage de l'accueil et du programme est plus rapide quand tu ouvres le suivi.",
       "Un peu de ménage en coulisses.",
       "Amélioration de la clarté des messages d'erreur lorsque le service d'IA répond de façon inattendue.",
       "Les nombres saisis avec une virgule ou effacés avec des espaces sont maintenant bien pris en compte dans les réglages.",
