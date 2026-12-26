@@ -1,5 +1,5 @@
 // État partagé de l'interface.
-import { api } from './api.js';
+import { api, primeCache } from './api.js';
 import { store } from './store.js';
 
 export const state = {
@@ -33,6 +33,6 @@ export async function loadDetail(id) {
 export function setDetail(d) {
   state.detail = d;
   store.set('learner', d.learner.id);
-  store.set(`cache:/learners/${d.learner.id}`, d);
+  primeCache(`/learners/${d.learner.id}`, d);
   return d;
 }

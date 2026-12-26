@@ -1,7 +1,7 @@
-import { api, net } from './api.js';
+import { api, net, primeCache } from './api.js';
 import { store } from './store.js';
 import { state, isParent, isPublicPage, loadHome, currentLearner, learnerInfo } from './state.js';
-import { esc, icon, $, $$, toast, toastError, wordmark, plural, confirmBox } from './ui.js';
+import { esc, icon, $, $$, toast, toastError, wordmark, plural, confirmBox, setRefs } from './ui.js';
 import { install, isInstalled } from './pwa.js';
 import { flushDrives, waitingDrives } from './outbox.js';
 import * as auth from './views/auth.js';
@@ -197,6 +197,7 @@ async function show(view, args, hash, nav) {
 
 async function boot() {
   state.about = await api.get('/about');
+  setRefs(state.about);
   const me = await api.get('/auth/me').catch((err) => {
     if (err.status === 401) return null;
     throw err;
@@ -205,8 +206,8 @@ async function boot() {
   const owner = store.get('owner');
   if (me && owner && owner !== me.user.id) {
     store.clear();
-    store.set('cache:/about', state.about);
-    store.set('cache:/auth/me', me);
+    primeCache('/about', state.about);
+    primeCache('/auth/me', me);
   }
   if (me) store.set('owner', me.user.id);
   state.me = me;

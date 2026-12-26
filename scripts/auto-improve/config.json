@@ -1,7 +1,7 @@
 {
   "name": "Learn2Drive",
   "stack": "Node.js (Express)",
-  "contextFile": "CLAUDE.md",
+  "contextFile": "AGENTS.md",
   "projectRule": "Respecte l'architecture et les conventions existantes du projet, n'ajoute aucune dépendance, garde la langue des textes et des commentaires déjà en place.",
   "protectedText": ".env*, .github/workflows/",
   "protectedPaths": [

@@ -1,8 +1,14 @@
 .git
 node_modules
 data
-data-mock
+data-demo
 .env
+.env.*
+!.env.example
 .secret
 *.log
 .auto-improve
+test
+docs
+.github
+.githooks

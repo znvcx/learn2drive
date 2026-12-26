@@ -94,6 +94,21 @@
     "focus": "Compare le README et les commentaires importants au code réel : commandes d'installation, variables d'environnement, scripts, comportements décrits. Corrige ce qui est faux ou obsolète."
   },
   {
+    "id": "hors-ligne-pwa",
+    "area": "fiabilité",
+    "title": "Mode hors-ligne et PWA",
+    "scope": "fix",
+    "focus": "Vérifie la couche hors-ligne et PWA (public/sw.js, public/js/outbox.js, public/js/store.js, public/js/api.js, public/js/pwa.js, public/manifest.webmanifest) : file des sorties sans doublon, délais réseau, cache local, gestion des échecs de stockage et liste exhaustive des scripts dans public/sw.js."
+  },
+  {
+    "id": "ia-confidentialite",
+    "area": "sécurité",
+    "title": "Garde-fous IA et vie privée",
+    "scope": "fix",
+    "sensitive": true,
+    "focus": "Audite les règles métier IA (src/services/ai.js, src/services/engines.js, src/routes/engines.js, src/llm/*, public/js/engines.js) : masquage du prénom (masker), réutilisation des réponses déjà payées (ask/keep()), absence d'appel sans geste du parent, validation des réponses et parité entre fournisseurs."
+  },
+  {
     "id": "audit-architecture",
     "area": "méta",
     "title": "Audit d'architecture",

@@ -5,6 +5,7 @@ import { programFor } from '../data/program.js';
 import { COUNTRIES } from '../data/countries.js';
 
 export const LEVELS = ['todo', 'rework', 'progress', 'acquired'];
+export const LEVEL_LABELS = { todo: 'Pas encore vu', rework: 'À retravailler', progress: 'En progrès', acquired: 'Acquis' };
 export const TAGS = { parking: 'parking', quartier: 'quartier calme', ville: 'ville', campagne: 'campagne', montagne: 'montagne', voie_rapide: 'voie rapide', nuit: 'nuit', pluie: 'pluie', brouillard: 'brouillard', neige: 'neige' };
 const MAX_LESSONS = 600;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -269,7 +270,7 @@ export function moveLesson(row, { dir, parent }) {
 
 // ---------------------------------------------------------------- remarques et sorties
 
-/** Le niveau d'une leçon est celui de sa remarque parentale la plus récente qui en porte un. */
+/** Recalcule lessons.level après suppression en cascade d'une sortie (les clés étrangères ne déclenchent pas les triggers SQLite). */
 function refreshLevel(lessonId) {
   if (!lessonId) return;
   const r = q.one("SELECT level FROM remarks WHERE lesson_id = ? AND level IS NOT NULL AND author_kind = 'parent' ORDER BY happened_on DESC, id DESC LIMIT 1", lessonId);
@@ -293,22 +294,19 @@ function remarkFields(body) {
 export function addRemark(user, lesson, body, { driveId = null, date = pastDate(body.date) } = {}) {
   const { level, text } = remarkFields(body);
   if (!level && !text) throw new HttpError(400, 'Écris une remarque ou choisis un niveau.');
-  tx(() => {
-    q.run(
-      'INSERT INTO remarks (uuid, learner_id, lesson_id, drive_id, author_id, author_kind, title, level, text, happened_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      uuid(),
-      lesson.learner_id,
-      lesson.id,
-      driveId,
-      user.id,
-      user.kind,
-      lesson.title,
-      level,
-      text,
-      date
-    );
-    if (user.kind === 'parent') refreshLevel(lesson.id);
-  });
+  q.run(
+    'INSERT INTO remarks (uuid, learner_id, lesson_id, drive_id, author_id, author_kind, title, level, text, happened_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    uuid(),
+    lesson.learner_id,
+    lesson.id,
+    driveId,
+    user.id,
+    user.kind,
+    lesson.title,
+    level,
+    text,
+    date
+  );
 }
 
 export function addDriveRemark(user, drive, body) {
@@ -336,20 +334,14 @@ export function updateRemark(user, row, body) {
   }
   const f = remarkFields({ level: row.lesson_id ? row.level : null, text: row.text, ...body, ...(row.lesson_id ? {} : { level: null }) });
   if (!f.level && !f.text) throw new HttpError(400, row.lesson_id ? 'Écris une remarque ou choisis un niveau.' : 'Écris un commentaire.');
-  tx(() => {
-    q.run('UPDATE remarks SET level = ?, text = ? WHERE id = ?', f.level, f.text, row.id);
-    if (row.author_kind === 'parent') refreshLevel(row.lesson_id);
-  });
+  q.run('UPDATE remarks SET level = ?, text = ? WHERE id = ?', f.level, f.text, row.id);
 }
 
 export function deleteRemark(user, row) {
   if (user.kind === 'learner' && (row.author_kind !== 'learner' || row.author_id !== user.id)) {
     throw new HttpError(403, 'Tu ne peux supprimer que tes propres commentaires.');
   }
-  tx(() => {
-    q.run('DELETE FROM remarks WHERE id = ?', row.id);
-    if (row.author_kind === 'parent') refreshLevel(row.lesson_id);
-  });
+  q.run('DELETE FROM remarks WHERE id = ?', row.id);
 }
 
 function driveFields(body, old = {}) {
@@ -394,7 +386,6 @@ export function updateDrive(row, body) {
     q.run('UPDATE drives SET happened_on = ?, minutes = ?, km = ?, tags = ?, note = ? WHERE id = ?', f.date, f.minutes, f.km, f.tags, f.note, row.id);
     if (f.date === row.happened_on) return;
     q.run('UPDATE remarks SET happened_on = ? WHERE drive_id = ?', f.date, row.id);
-    q.all('SELECT DISTINCT lesson_id FROM remarks WHERE drive_id = ?', row.id).forEach((r) => refreshLevel(r.lesson_id));
   });
 }
 
@@ -404,4 +395,50 @@ export function deleteDrive(row) {
     q.run('DELETE FROM drives WHERE id = ?', row.id);
     touched.forEach((r) => refreshLevel(r.lesson_id));
   });
+}
+
+// ---------------------------------------------------------------- export, import de programme et conseils
+
+const csvCell = (v) => {
+  const s = String(v ?? '');
+  // Une cellule qui commence par = + - @ serait lue comme une formule par un tableur.
+  return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+};
+
+/** Carnet de route au format CSV pour un tableur. */
+export function drivesCsv(l) {
+  const { drives, remarks } = detail(l);
+  const rows = drives.toReversed().map((d) => [
+    d.date,
+    d.minutes,
+    String(d.km ?? '').replace('.', ','),
+    d.tags.map((t) => TAGS[t]).join(', '),
+    d.author,
+    d.note,
+    remarks
+      .filter((r) => r.drive === d.id)
+      .map((r) => `${r.title || 'Commentaire'}${r.authorKind === 'learner' ? ' (élève)' : ''}${r.text ? ` : ${r.text}` : ''}`)
+      .join(' | '),
+  ]);
+  return '\ufeff' + [['Date', 'Minutes', 'Kilomètres', 'Conditions', 'Accompagnateur', 'Bilan', 'Leçons'], ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n');
+}
+
+/** Valide et normalise un arbre de programme reçu du client ou de l'IA. */
+export function sanitizePlanTree(stages) {
+  const safe = (list) => (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object').map((x) => ({ ...lessonFields(x), lessons: safe(x.lessons) }));
+  return safe(stages);
+}
+
+/** Ajoute plusieurs leçons proposées par l'IA, chacune à sa place. */
+export function addLessonsBatch(l, rawLessons) {
+  const items = (Array.isArray(rawLessons) ? rawLessons : []).filter((x) => x && typeof x === 'object').slice(0, 30);
+  tx(() => items.forEach((x) => addLesson(l, x)));
+}
+
+/** Supprime un conseil IA appartenant à la famille et renvoie l'identifiant de l'élève. */
+export function deleteAdvice(user, adviceUuid) {
+  const row = q.one('SELECT a.id, l.uuid FROM advice a JOIN learners l ON l.id = a.learner_id WHERE a.uuid = ? AND l.family_id = ?', adviceUuid, user.family_id);
+  if (!row) throw new HttpError(404, 'Conseils introuvables.');
+  q.run('DELETE FROM advice WHERE id = ?', row.id);
+  return row.uuid;
 }

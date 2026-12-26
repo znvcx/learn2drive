@@ -53,13 +53,23 @@ export const wordmark = (name) => `<svg class="brand-mark" viewBox="0 0 64 64" a
 
 // ---------------------------------------------------------------- niveaux : une forme et un nom, jamais la couleur seule
 
-export const LEVELS = {
-  todo: { label: 'Pas encore vu', svg: '<circle cx="12" cy="12" r="8.500" fill="none" stroke="var(--lv-todo)" stroke-width="2.200"/>' },
-  rework: { label: 'À retravailler', svg: '<path d="M12 3 22 20.500H2z" fill="var(--yellow)" stroke="var(--lv-edge)" stroke-width="1.800" stroke-linejoin="round"/><path d="M12 9v5.500M12 17.500h.01" stroke="#1b2026" stroke-width="2.300" stroke-linecap="round"/>' },
-  progress: { label: 'En progrès', svg: '<circle cx="12" cy="12" r="8.500" fill="none" stroke="var(--lv-progress)" stroke-width="2.200"/><path d="M12 3.500a8.500 8.500 0 0 1 0 17z" fill="var(--lv-progress)"/>' },
-  acquired: { label: 'Acquis', svg: '<circle cx="12" cy="12" r="9.600" fill="var(--green)"/><path d="m7.500 12.500 3 3 6-6.500" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/>' },
+const LEVEL_SVG = {
+  todo: '<circle cx="12" cy="12" r="8.500" fill="none" stroke="var(--lv-todo)" stroke-width="2.200"/>',
+  rework: '<path d="M12 3 22 20.500H2z" fill="var(--yellow)" stroke="var(--lv-edge)" stroke-width="1.800" stroke-linejoin="round"/><path d="M12 9v5.500M12 17.500h.01" stroke="#1b2026" stroke-width="2.300" stroke-linecap="round"/>',
+  progress: '<circle cx="12" cy="12" r="8.500" fill="none" stroke="var(--lv-progress)" stroke-width="2.200"/><path d="M12 3.500a8.500 8.500 0 0 1 0 17z" fill="var(--lv-progress)"/>',
+  acquired: '<circle cx="12" cy="12" r="9.600" fill="var(--green)"/><path d="m7.500 12.500 3 3 6-6.500" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/>',
 };
-export const glyph = (level, named = true) => `<svg class="lv" viewBox="0 0 24 24" ${named ? `role="img" aria-label="${LEVELS[level].label}"` : 'aria-hidden="true"'}>${LEVELS[level].svg}</svg>`;
+export const LEVELS = {};
+export const TAGS = {};
+const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
+export function setRefs({ levels, tags } = {}) {
+  for (const [k, label] of Object.entries(levels || {})) {
+    if (LEVEL_SVG[k]) LEVELS[k] = { label, svg: LEVEL_SVG[k] };
+  }
+  for (const k of Object.keys(TAGS)) delete TAGS[k];
+  for (const [k, label] of Object.entries(tags || {})) TAGS[k] = cap(label);
+}
+export const glyph = (level, named = true) => `<svg class="lv" viewBox="0 0 24 24" ${named ? `role="img" aria-label="${LEVELS[level]?.label || ''}"` : 'aria-hidden="true"'}>${LEVELS[level]?.svg || ''}</svg>`;
 
 /** Choix du niveau, en trois gros boutons. */
 export const levelPicker = (name, level) =>
@@ -89,7 +99,6 @@ document.addEventListener('submit', (e) => {
   reveal(e.target, false);
 }, true);
 
-export const TAGS = { parking: 'Parking', quartier: 'Quartier calme', ville: 'Ville', campagne: 'Campagne', montagne: 'Montagne', voie_rapide: 'Voie rapide', nuit: 'Nuit', pluie: 'Pluie', brouillard: 'Brouillard', neige: 'Neige' };
 export const tagPicker = (on = []) =>
   `<fieldset class="field"><legend>Où et par quel temps ?</legend><div class="chips">${Object.entries(TAGS).map(([k, v]) => `<label><input type="checkbox" name="tags" value="${k}" ${on.includes(k) ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></fieldset>`;
 

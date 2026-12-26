@@ -8,6 +8,10 @@ export class ApiError extends Error {
 }
 
 const KEEP = /^\/(about|auth\/me|home|learners\/[0-9a-f-]{36})$/;
+const cacheKey = (path) => `cache:${path}`;
+export const primeCache = (path, data) => {
+  if (KEEP.test(path)) store.set(cacheKey(path), data);
+};
 export const net = { offline: false };
 const setOffline = (v) => {
   if (net.offline === v) return;
@@ -22,7 +26,7 @@ const HURRY = 800;
 let slowUntil = 0;
 
 async function request(method, path, body, ms) {
-  const kept = method === 'GET' && KEEP.test(path) && store.get(`cache:${path}`);
+  const kept = method === 'GET' && KEEP.test(path) && store.get(cacheKey(path));
   const limit = ms || (kept ? (Date.now() < slowUntil ? HURRY : SLOW) : 0);
   let res;
   let data = null;
@@ -47,7 +51,7 @@ async function request(method, path, body, ms) {
   if (!res.ok) throw new ApiError(res.status, data?.error || `Le serveur a répondu ${res.status}.`);
   // Un portail de connexion peut répondre une page web à la place des données.
   if (!data) throw new ApiError(res.status, 'Réponse inattendue du serveur. Recharge la page.');
-  if (method === 'GET' && KEEP.test(path)) store.set(`cache:${path}`, data);
+  if (method === 'GET' && KEEP.test(path)) primeCache(path, data);
   return data;
 }
 

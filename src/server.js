@@ -4,13 +4,15 @@ import express from 'express';
 import { config } from './config.js';
 import { db, q } from './db/index.js';
 import { loadUser, requireAuth, requireAdmin, requireHeader, rateLimit } from './lib/auth.js';
-import { router as authRoutes, adminExists, mePayload } from './routes/auth.js';
+import { router as authRoutes } from './routes/auth.js';
+import { adminExists, hasAnyUser, mePayload } from './services/users.js';
 import { router as meRoutes } from './routes/me.js';
 import { router as adminRoutes } from './routes/admin.js';
 import { router as familyRoutes } from './routes/family.js';
 import { getSetting } from './services/settings.js';
 import { findInvite, acceptInvite } from './services/families.js';
 import { COUNTRIES, CHECKED } from './data/countries.js';
+import { LEVEL_LABELS, TAGS } from './services/learners.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -63,9 +65,11 @@ api.get('/about', (_req, res) => {
     version: pkg.version,
     name: getSetting('instanceName'),
     registration: getSetting('registration'),
-    setup: adminExists() ? null : { codeRequired: !!config.setupCode, firstUser: !q.one('SELECT 1 FROM users LIMIT 1') },
+    setup: adminExists() ? null : { codeRequired: !!config.setupCode, firstUser: !hasAnyUser() },
     countries: COUNTRIES,
     rulesChecked: CHECKED,
+    levels: LEVEL_LABELS,
+    tags: TAGS,
   });
 });
 api.use('/auth', authRoutes);

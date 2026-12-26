@@ -142,6 +142,40 @@ CREATE TABLE IF NOT EXISTS remarks (
 CREATE INDEX IF NOT EXISTS remarks_learner ON remarks (learner_id, happened_on);
 CREATE INDEX IF NOT EXISTS remarks_lesson ON remarks (lesson_id, happened_on);
 
+-- Maintient lessons.level aligné sur la remarque parentale la plus récente qui porte un niveau.
+CREATE TRIGGER IF NOT EXISTS remarks_level_ai
+AFTER INSERT ON remarks
+WHEN NEW.lesson_id IS NOT NULL AND NEW.author_kind = 'parent' AND NEW.level IS NOT NULL
+BEGIN
+  UPDATE lessons SET level = COALESCE(
+    (SELECT level FROM remarks WHERE lesson_id = NEW.lesson_id AND level IS NOT NULL AND author_kind = 'parent' ORDER BY happened_on DESC, id DESC LIMIT 1),
+    'todo'
+  ) WHERE id = NEW.lesson_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS remarks_level_au
+AFTER UPDATE OF lesson_id, author_kind, level, happened_on ON remarks
+BEGIN
+  UPDATE lessons SET level = COALESCE(
+    (SELECT level FROM remarks WHERE lesson_id = OLD.lesson_id AND level IS NOT NULL AND author_kind = 'parent' ORDER BY happened_on DESC, id DESC LIMIT 1),
+    'todo'
+  ) WHERE id = OLD.lesson_id AND OLD.lesson_id IS NOT NULL;
+  UPDATE lessons SET level = COALESCE(
+    (SELECT level FROM remarks WHERE lesson_id = NEW.lesson_id AND level IS NOT NULL AND author_kind = 'parent' ORDER BY happened_on DESC, id DESC LIMIT 1),
+    'todo'
+  ) WHERE id = NEW.lesson_id AND NEW.lesson_id IS NOT NULL AND NEW.lesson_id IS NOT OLD.lesson_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS remarks_level_ad
+AFTER DELETE ON remarks
+WHEN OLD.lesson_id IS NOT NULL AND OLD.author_kind = 'parent' AND OLD.level IS NOT NULL
+BEGIN
+  UPDATE lessons SET level = COALESCE(
+    (SELECT level FROM remarks WHERE lesson_id = OLD.lesson_id AND level IS NOT NULL AND author_kind = 'parent' ORDER BY happened_on DESC, id DESC LIMIT 1),
+    'todo'
+  ) WHERE id = OLD.lesson_id;
+END;
+
 -- Derniers conseils de l'IA. lesson_id NULL : préparation de la prochaine sortie.
 CREATE TABLE IF NOT EXISTS advice (
   id         INTEGER PRIMARY KEY,
