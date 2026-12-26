@@ -13,7 +13,6 @@ export const apply = (d) => {
 export const lessonHref = (d, id) => `#/l/${d.learner.id}/lesson/${id}`;
 export const find = (d, id) => d.lessons.find((l) => l.id === id);
 export const childrenOf = (d, id) => d.lessons.filter((l) => l.parent === id);
-export const leavesOf = (d, stage) => d.lessons.filter((l) => l.stage === stage && l.leaf);
 /** Ce qu'on travaille à la prochaine sortie : le panneau de l'accueil et la page de sortie montrent la même liste. */
 export const nextItems = ({ focus: f }) => [...f.planned, ...f.rework.slice(0, 4), ...f.next].slice(0, Math.max(5, f.planned.length));
 /** Prévient quand l'IA n'a pas été rappelée. Renvoie vrai dans ce cas. */

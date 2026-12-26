@@ -2,7 +2,7 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import express from 'express';
 import { config } from './config.js';
-import { db, q } from './db/index.js';
+import { db } from './db/index.js';
 import { loadUser, requireAuth, requireAdmin, requireHeader, rateLimit } from './lib/auth.js';
 import { router as authRoutes } from './routes/auth.js';
 import { adminExists, hasAnyUser, mePayload } from './services/users.js';
