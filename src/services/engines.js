@@ -83,7 +83,12 @@ async function validate(body, existing) {
   }
   const apiKey = body.apiKey === undefined ? undefined : cleanText(body.apiKey, 400);
   if (!existing && !apiKey && provider !== 'openai_compatible') throw new HttpError(400, 'Colle la clé API du fournisseur.');
-  const price = (v) => (v === '' || v == null ? null : Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null);
+  const price = (v) => {
+    const s = String(v ?? '').trim();
+    if (!s) return null;
+    const n = Number(s.replace(',', '.'));
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
   return {
     provider,
     model,

@@ -224,9 +224,12 @@ test('IA : sans clé, le message dit quoi faire', async () => {
 });
 
 test('IA : programme, compléments, sous-leçons et conseils', async () => {
-  const eng = await camille.post('/me/engines', { provider: 'openai_compatible', baseUrl: app.llm.url, model: 'faux', apiKey: 'cle-secrete-123456' });
+  const eng = await camille.post('/me/engines', { provider: 'openai_compatible', baseUrl: app.llm.url, model: 'faux', apiKey: 'cle-secrete-123456', priceIn: '0,15', priceOut: '0,60' });
   assert.ok(!JSON.stringify(await camille.get('/me/engines')).includes('cle-secrete'));
   assert.equal(eng.keyHint, '…3456');
+  assert.deepEqual(eng.price, { input: 0.15, output: 0.6, source: 'custom' });
+  const cleared = await camille.patch(`/me/engines/${eng.id}`, { priceIn: '   ', priceOut: '   ' });
+  assert.equal(cleared.price, null);
 
   app.llm.reply = () => ({ stages: [{ title: 'Démarrer', goal: 'g', lessons: [{ title: 'Un', how: ['a', 'b'] }, { goal: 'sans titre' }] }, { title: 'Vide', lessons: [] }] });
   const plan = await camille.post(`/learners/${id}/ai/plan`, { wish: 'Noa a peur des ronds-points' });

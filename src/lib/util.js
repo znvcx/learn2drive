@@ -31,8 +31,9 @@ export function cleanDate(v, label = 'La date') {
 
 /** Nombre entre min et max, arrondi à `digits` décimales ; vide = null. Accepte la virgule. */
 export function cleanNumber(v, min, max, digits = 0, label = 'Ce nombre') {
-  if (v === '' || v == null) return null;
-  const n = Number(String(v).replace(',', '.'));
+  const s = String(v ?? '').trim();
+  if (!s) return null;
+  const n = Number(s.replace(',', '.'));
   if (!Number.isFinite(n) || n < min || n > max) throw new HttpError(400, `${label} doit être entre ${min} et ${max}.`);
   return Number(n.toFixed(digits));
 }
