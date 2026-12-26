@@ -178,9 +178,17 @@ export async function render(root, id) {
   });
   $('[data-add]', root).addEventListener('click', () => {
     const taken = new Set(draft.items.map((x) => x.lesson));
-    const stages = d.lessons.filter((x) => x.depth === 0);
-    const box = dialog(`<h2 class="h2">Ajouter une leçon</h2><input type="search" placeholder="Chercher : rond-point, créneau…" aria-label="Chercher une leçon"><p class="muted" data-none role="status" hidden>Aucune leçon ne correspond.</p>${stages.map((s) => `<section data-group><h3 class="h3">${esc(s.title)}</h3><ul class="lessons">${d.lessons.filter((x) => x.stage === s.id && x.leaf && !taken.has(x.id)).map((x) => `<li><a href="#" role="button" data-pick="${esc(x.id)}">${glyph(x.level)}<span class="lt">${esc(x.title)}</span>${icon('plus')}</a></li>`).join('')}</ul></section>`).join('')}`, 'Ajouter une leçon');
-    $('input', box).addEventListener('input', (e) => {
+    const groups = d.lessons
+      .filter((x) => x.depth === 0)
+      .map((s) => ({ s, list: d.lessons.filter((x) => x.stage === s.id && x.leaf && !taken.has(x.id)) }))
+      .filter((g) => g.list.length);
+    const box = dialog(
+      groups.length
+        ? `<h2 class="h2">Ajouter une leçon</h2><input type="search" placeholder="Chercher : rond-point, créneau…" aria-label="Chercher une leçon"><p class="muted" data-none role="status" hidden>Aucune leçon ne correspond.</p>${groups.map(({ s, list }) => `<section data-group><h3 class="h3">${esc(s.title)}</h3><ul class="lessons">${list.map((x) => `<li><a href="#" role="button" data-pick="${esc(x.id)}">${glyph(x.level)}<span class="lt">${esc(x.title)}</span>${icon('plus')}</a></li>`).join('')}</ul></section>`).join('')}`
+        : '<h2 class="h2">Ajouter une leçon</h2><p class="muted">Aucune leçon à ajouter.</p>',
+      'Ajouter une leçon'
+    );
+    $('input', box)?.addEventListener('input', (e) => {
       const q = norm(e.target.value.trim());
       let any = false;
       $$('[data-group]', box).forEach((g) => {
