@@ -111,9 +111,16 @@ export async function learnPrices(provider, models) {
   if (changed) save();
 }
 const save = () => {
+  const tmp = `${file}.${process.pid}.tmp`;
   try {
-    fs.writeFileSync(file, JSON.stringify(book));
+    fs.writeFileSync(tmp, JSON.stringify(book));
+    fs.renameSync(tmp, file);
   } catch (err) {
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      // Fichier temporaire déjà absent ou impossible à supprimer.
+    }
     console.warn(`[tarifs] Non enregistrés : ${err.message}`);
   }
 };

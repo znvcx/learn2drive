@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-26",
+    "changes": [
+      "Les tarifs des modèles d'IA sont enregistrés de façon plus fiable sur le serveur."
+    ]
+  },
+  {
     "version": "0.1.4",
     "date": "2026-12-26",
     "changes": [
