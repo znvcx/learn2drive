@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-26",
     "changes": [
+      "Les messages d’erreur sont plus clairs en français quand un fournisseur d’IA tarde à répondre lors du choix du modèle.",
       "Les tarifs des modèles d'IA sont enregistrés de façon plus fiable sur le serveur."
     ]
   },

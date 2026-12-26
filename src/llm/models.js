@@ -22,6 +22,8 @@ async function anthropic(apiKey) {
   try {
     for await (const m of new Anthropic({ apiKey, timeout: 20_000, maxRetries: 1 }).models.list({ limit: 1000 })) out.push({ id: m.id, name: m.display_name });
   } catch (err) {
+    if (err instanceof Anthropic.APIConnectionTimeoutError) throw new LLMError('Claude a mis trop de temps à répondre.', { provider: 'anthropic' });
+    if (err instanceof Anthropic.APIConnectionError) throw new LLMError('Impossible de joindre Anthropic.', { provider: 'anthropic' });
     if (err instanceof Anthropic.APIError && err.status) throw apiError('anthropic', err.status, err.error?.error?.message || err.message, apiKey);
     throw err;
   }
@@ -62,7 +64,8 @@ export async function listModels({ provider, apiKey, baseUrl }) {
       const badKey = [401, 403].includes(err.status) || (err.status === 400 && /api key/i.test(err.message));
       throw badKey ? new LLMError(`${providerName(provider)} refuse cette clé. Vérifie qu'elle est complète et toujours active.`, { status: err.status, provider }) : err;
     }
-    throw new LLMError(`Impossible de lire la liste des modèles : ${redactSecret(err.message, apiKey)}`, { provider });
+    const reason = err.name === 'TimeoutError' || err.cause?.name === 'TimeoutError' ? 'délai dépassé' : redactSecret(err.message, apiKey);
+    throw new LLMError(`Impossible de lire la liste des modèles : ${reason}`, { provider });
   }
   await prices;
   await learnPrices(provider, found);
