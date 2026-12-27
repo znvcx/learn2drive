@@ -1,6 +1,6 @@
 [
   {
-    "version": null,
+    "version": "0.1.5",
     "date": "2026-12-27",
     "changes": [
       "La création d'un lien de réinitialisation de mot de passe depuis le serveur fonctionne de nouveau.",
