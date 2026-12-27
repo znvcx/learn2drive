@@ -259,6 +259,7 @@ export async function callChain(chain, { userId, instance, kind }, request) {
       if (err.usage) recordUsage({ userId, engine: ai.row, kind, usage: err.usage, instance });
       lastErr = err;
       if (err instanceof LLMError && (err.fatal || err.status === 429)) markError(ai.id, err);
+      console.warn(`[ia] ${ai.provider}/${ai.model} (${kind}) : ${err.status ? `HTTP ${err.status}` : err.name || 'erreur'}`);
     }
   }
   throw lastErr || new LLMError('Aucun moteur IA disponible.');

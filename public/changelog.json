@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-26",
+    "date": "2026-12-27",
     "changes": [
+      "Un peu de ménage en coulisses pour mieux repérer les pannes des assistants.",
       "L’enregistrement et le changement de moteur d’IA par défaut restent plus fiables si plusieurs actions se suivent.",
       "Un peu de ménage en coulisses pour garder l'application légère.",
       "Un peu de ménage en coulisses pour renforcer la fiabilité de tes réglages.",
