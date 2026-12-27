@@ -7,6 +7,9 @@ data-demo
 !.env.example
 .secret
 *.log
+compose.yaml
+compose.yml
+docker-compose*.y*ml
 .auto-improve
 test
 docs
