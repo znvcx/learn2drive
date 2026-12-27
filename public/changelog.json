@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-27",
+    "changes": [
+      "Tes sorties notées sans réseau sont mieux protégées quand le serveur a un souci passager."
+    ]
+  },
+  {
     "version": "0.1.5",
     "date": "2026-12-27",
     "changes": [

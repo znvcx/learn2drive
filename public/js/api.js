@@ -48,7 +48,8 @@ async function request(method, path, body, ms) {
   }
   slowUntil = 0;
   setOffline(false);
-  if (!res.ok) throw new ApiError(res.status, data?.error || `Le serveur a répondu ${res.status}.`);
+  // fromApp : le refus vient bien de l'application, pas d'une page d'erreur d'un proxy ou d'un portail.
+  if (!res.ok) throw Object.assign(new ApiError(res.status, data?.error || `Le serveur a répondu ${res.status}.`), { fromApp: !!data?.error });
   // Un portail de connexion peut répondre une page web à la place des données.
   if (!data) throw new ApiError(res.status, 'Réponse inattendue du serveur. Recharge la page.');
   if (method === 'GET' && KEEP.test(path)) primeCache(path, data);

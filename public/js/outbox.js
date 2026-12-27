@@ -25,7 +25,8 @@ export async function flushDrives() {
         await sendDrive(item.learner, item.body);
         n++;
       } catch (err) {
-        if (![400, 404, 409].includes(err.status)) break;
+        // Seul un refus de l'application retire la sortie : un 404 de proxy la laisse attendre.
+        if (!err.fromApp || ![400, 404, 409].includes(err.status)) break;
         if (err.status === 400) {
           // Une valeur est refusée : la sortie redevient un brouillon à corriger, dès que la place est libre.
           if (store.get('draft') || /\/drive$/.test(location.hash)) continue;
