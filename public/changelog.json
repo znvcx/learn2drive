@@ -1,8 +1,9 @@
 [
   {
     "version": null,
-    "date": "2026-12-27",
+    "date": "2026-12-28",
     "changes": [
+      "Les limites d'usage de l'IA sont maintenant mieux respectées quand plusieurs demandes partent en même temps.",
       "Tes sorties notées sans réseau sont mieux protégées quand le serveur a un souci passager."
     ]
   },

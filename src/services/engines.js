@@ -221,12 +221,35 @@ export const familyUsage = (familyId) =>
 
 export const instanceSpendThisMonth = () => q.one("SELECT COALESCE(SUM(cost), 0) AS c FROM usage WHERE instance_ai = 1 AND created_at >= date('now', 'start of month')").c;
 
+// Appels en cours sur les moteurs de l'instance : réservés avant l'envoi pour bloquer les dépassements simultanés.
+const pendingByUser = new Map();
+let pendingInstance = 0;
+let pendingBudget = 0;
+let pendingUnknown = 0;
+
+const avgInstanceCost = () =>
+  q.one("SELECT AVG(cost) AS c FROM usage WHERE instance_ai = 1 AND cost > 0 AND created_at >= date('now', 'start of month')").c;
+
+function checkInstanceLimits(user, includePending) {
+  if (user.role === 'admin') return null;
+  const quota = getSetting('dailyQuota');
+  const userPending = includePending ? pendingByUser.get(user.id) || 0 : 0;
+  if (quota > 0 && usedToday(user.id) + userPending >= quota) return 'quota';
+  const budget = getSetting('monthlyBudget');
+  if (budget > 0) {
+    const spent = instanceSpendThisMonth();
+    if (spent >= budget) return 'budget';
+    if (includePending && pendingInstance > 0 && (pendingUnknown > 0 || spent + pendingBudget >= budget)) return 'budget';
+  }
+  return null;
+}
+
 /**
  * Moteurs à essayer, dans l'ordre, pour un parent : les siens, ceux des autres parents de la famille,
  * puis ceux de l'instance, si elle les partage et que le quota du jour et le budget du mois le permettent.
  * Renvoie { chain, instance, reason } ; chain vide = pas d'IA (reason dit pourquoi).
  */
-export function enginesFor(user) {
+export function enginesFor(user, { includePending = false } = {}) {
   const ready = (rows) => rows.map(toAI).filter((a) => a.apiKey || a.provider === 'openai_compatible');
   const sortOk = (rows) => [...rows].sort((a, b) => (a.status === 'ok' ? 0 : 1) - (b.status === 'ok' ? 0 : 1));
   const family = user.family_id
@@ -237,13 +260,41 @@ export function enginesFor(user) {
   if (user.role !== 'admin' && !getSetting('shareEngines')) return { chain: [], instance: false, reason: 'none' };
   const shared = ready(sortOk(listEngines(null)));
   if (!shared.length) return { chain: [], instance: true, reason: 'none' };
-  if (user.role !== 'admin') {
-    const quota = getSetting('dailyQuota');
-    if (quota > 0 && usedToday(user.id) >= quota) return { chain: [], instance: true, reason: 'quota' };
-    const budget = getSetting('monthlyBudget');
-    if (budget > 0 && instanceSpendThisMonth() >= budget) return { chain: [], instance: true, reason: 'budget' };
-  }
+  const reason = checkInstanceLimits(user, includePending);
+  if (reason) return { chain: [], instance: true, reason };
   return { chain: shared, instance: true, reason: null };
+}
+
+/** Comme enginesFor, mais réserve un créneau sur les moteurs de l'instance jusqu'à l'appel de release(). */
+export function reserveEngines(user) {
+  const res = enginesFor(user, { includePending: true });
+  if (!res.chain.length || !res.instance || user.role === 'admin') return { ...res, release() {} };
+  const est = avgInstanceCost();
+  const userId = user.id;
+  pendingByUser.set(userId, (pendingByUser.get(userId) || 0) + 1);
+  pendingInstance += 1;
+  if (est == null) pendingUnknown += 1;
+  else pendingBudget += est;
+  let released = false;
+  return {
+    ...res,
+    release() {
+      if (released) return;
+      released = true;
+      const next = (pendingByUser.get(userId) || 0) - 1;
+      if (next > 0) pendingByUser.set(userId, next);
+      else pendingByUser.delete(userId);
+      pendingInstance -= 1;
+      if (pendingInstance === 0) {
+        pendingBudget = 0;
+        pendingUnknown = 0;
+      } else if (est == null) {
+        pendingUnknown -= 1;
+      } else {
+        pendingBudget = Math.max(0, pendingBudget - est);
+      }
+    },
+  };
 }
 
 /** Appelle le premier moteur qui répond ; les suivants servent de relais si un fournisseur est en panne. */

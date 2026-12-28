@@ -4,7 +4,7 @@ import { q, uuid, now } from '../db/index.js';
 import { sha256 } from '../lib/crypto.js';
 import { HttpError, cleanText } from '../lib/util.js';
 import { COUNTRIES } from '../data/countries.js';
-import { callChain, enginesFor } from './engines.js';
+import { callChain, reserveEngines } from './engines.js';
 import { detail, TAGS } from './learners.js';
 
 const LEVEL = { todo: 'pas encore vu', rework: 'à retravailler', progress: 'en progrès', acquired: 'acquis' };
@@ -77,7 +77,7 @@ async function ask(user, l, kind, request) {
 }
 
 async function call(user, kind, request) {
-  const { chain, instance, reason } = enginesFor(user);
+  const { chain, instance, reason, release } = reserveEngines(user);
   if (!chain.length) {
     throw new HttpError(409, {
       none: 'Ajoute d’abord une clé d’IA dans Réglages.',
@@ -89,6 +89,8 @@ async function call(user, kind, request) {
     return await callChain(chain, { userId: user.id, instance, kind }, { system: SYSTEM, ...request });
   } catch (err) {
     throw new HttpError(502, err.message);
+  } finally {
+    release();
   }
 }
 
