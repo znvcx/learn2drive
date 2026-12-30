@@ -118,7 +118,13 @@ app.use(
 );
 app.use((_req, res) => res.status(404).type('text').send('Introuvable.'));
 
-const server = app.listen(config.port, config.host, () => {
+const server = app.listen(config.port, config.host, (err) => {
+  // Express 5 passe aussi ici les échecs d'écoute : sans ce test, le démarrage semblait réussi.
+  if (err) {
+    const why = err.code === 'EADDRINUSE' ? 'ce port est déjà utilisé. Arrête l’autre programme ou change PORT' : err.message;
+    console.error(`Démarrage impossible sur ${config.host}:${config.port} : ${why}.`);
+    process.exit(1);
+  }
   console.log(`\n  Learn2Drive tourne sur http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}\n`);
   if (!adminExists()) console.log(config.setupCode ? "  Crée le premier compte avec le code d'installation pour devenir administrateur." : '  Le premier compte créé deviendra administrateur.');
 });
