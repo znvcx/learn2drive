@@ -139,17 +139,20 @@ export async function updateEngine(userId, engineUuid, body) {
   const keyChanged = v.apiKey !== undefined && v.apiKey !== '';
   return tx(() => {
     const current = findOwned(userId, engineUuid);
+    // La clé enregistrée ne suit pas un changement de fournisseur ou d'adresse.
+    const moved = v.provider !== current.provider || v.baseUrl !== current.base_url;
+    if (moved && !keyChanged && v.provider !== 'openai_compatible') throw new HttpError(400, 'Colle la clé API du nouveau fournisseur.');
     q.run(
       `UPDATE ai_engines SET provider = ?, model = ?, label = ?, base_url = ?, price_in = ?, price_out = ?,
-         api_key_enc = COALESCE(?, api_key_enc), key_hint = COALESCE(?, key_hint), status = 'ok', last_error = NULL WHERE id = ?`,
+         api_key_enc = ?, key_hint = ?, status = 'ok', last_error = NULL WHERE id = ?`,
       v.provider,
       v.model,
       v.label,
       v.baseUrl,
       v.priceIn,
       v.priceOut,
-      keyChanged ? encrypt(v.apiKey, engineKeyContext(current.uuid)) : null,
-      keyChanged ? keyHint(v.apiKey) : null,
+      keyChanged ? encrypt(v.apiKey, engineKeyContext(current.uuid)) : moved ? null : current.api_key_enc,
+      keyChanged ? keyHint(v.apiKey) : moved ? null : current.key_hint,
       current.id
     );
     if (body.isDefault) setDefault(userId, current.uuid);

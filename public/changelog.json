@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-30",
     "changes": [
+      "Tes réglages d'IA sont mieux protégés quand tu les modifies.",
       "Quand le serveur est injoignable, l'application garde mieux tes sorties et ton suivi sous la main."
     ]
   },

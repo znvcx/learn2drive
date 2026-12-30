@@ -309,6 +309,14 @@ test('IA : programme, compléments, sous-leçons et conseils', async () => {
   await camille.del(`/learners/${t}`);
 });
 
+test('IA : une clé enregistrée ne suit pas un changement de fournisseur ou d’adresse', async () => {
+  const eng = await camille.post('/me/engines', { provider: 'openai_compatible', baseUrl: app.llm.url, model: 'faux', apiKey: 'cle-secrete-987654' });
+  assert.equal((await camille.patch(`/me/engines/${eng.id}`, { model: 'faux-2' })).keyHint, '…7654');
+  assert.equal((await camille.call('PATCH', `/me/engines/${eng.id}`, { provider: 'openai', model: 'gpt-5-mini' })).status, 400);
+  assert.equal((await camille.patch(`/me/engines/${eng.id}`, { baseUrl: `${app.llm.url}/autre` })).keyHint, null);
+  await camille.del(`/me/engines/${eng.id}`);
+});
+
 test('deuxième parent : invité, il modifie et profite de la clé de la famille', async () => {
   const { path } = await camille.post('/family/invites', {});
   const sam = await app.parent('Sam', { invite: token(path) });
