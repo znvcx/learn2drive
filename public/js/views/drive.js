@@ -4,7 +4,7 @@ import { store } from '../store.js';
 import { api } from '../api.js';
 import { loadDetail, setDetail } from '../state.js';
 import { $, $$, busy, confirmBox, day, de, dialog, esc, glyph, icon, levelPicker, plural, steps, tagPicker, toast, today } from '../ui.js';
-import { createDraft, draftToBody } from '../draft.js';
+import { createDraft, draftHasContent, draftToBody } from '../draft.js';
 import { queueDrive, sendDrive } from '../outbox.js';
 import { celebrate, roadTimer } from '../scene.js';
 import { aiReady, find, lastRemark, nextItems, norm, same, WAIT } from '../learner.js';
@@ -32,9 +32,7 @@ export async function render(root, id) {
     draft = createDraft(id, { id: uuid(), date: today(), items: nextItems(d).map((lesson) => ({ lesson, level: null, text: '' })) });
   }
   draft.items = draft.items.filter((it) => find(d, it.lesson));
-  let dirty = false;
   const save = () => {
-    dirty = true;
     store.set('draft', draft);
   };
 
@@ -223,7 +221,7 @@ export async function render(root, id) {
     });
   });
   $('[data-drop]', root).addEventListener('click', async () => {
-    if (dirty && !(await confirmBox('Abandonner cette sortie ? Ce que tu as noté sera effacé.', 'Abandonner'))) return;
+    if (draftHasContent(draft) && !(await confirmBox('Abandonner cette sortie ? Ce que tu as noté sera effacé.', 'Abandonner'))) return;
     store.set('draft', null);
     location.hash = `#/l/${id}`;
   });

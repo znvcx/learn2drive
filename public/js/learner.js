@@ -243,7 +243,7 @@ function previewPlan(d, stages) {
   box.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-mode]');
     if (!b) return;
-    if (b.dataset.mode === 'replace' && d.remarks.length && !(await confirmBox('Les niveaux déjà donnés repartent de zéro. Les remarques restent dans le carnet.', 'Remplacer'))) return;
+    if (b.dataset.mode === 'replace' && d.lessons.length && !(await confirmBox('Remplacer tout le programme actuel par celui proposé par l’IA ? Les niveaux déjà donnés repartent de zéro. Les remarques restent dans le carnet.', 'Remplacer'))) return;
     busy(b, async () => {
       const next = await api.post(`/learners/${d.learner.id}/plan`, { stages, mode: b.dataset.mode });
       box.close();

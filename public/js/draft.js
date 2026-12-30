@@ -29,3 +29,16 @@ export function bodyToDraft(learner, body) {
     items: remarks,
   };
 }
+
+/** Vrai si le brouillon contient des données saisies ou un chrono en marche. */
+export function draftHasContent(draft) {
+  if (!draft) return false;
+  return Boolean(
+    draft.startedAt ||
+    String(draft.minutes ?? '').trim() ||
+    String(draft.km ?? '').trim() ||
+    String(draft.note ?? '').trim() ||
+    draft.tags?.length ||
+    draft.items?.some((it) => it.level || String(it.text ?? '').trim())
+  );
+}

@@ -13,8 +13,8 @@ globalThis.location = { hash: '' };
 const node = { append() {}, remove() {}, addEventListener() {}, querySelector: () => null, classList: { add() {} }, style: {} };
 globalThis.document = { addEventListener() {}, getElementById: () => node, querySelector: () => node, createElement: () => ({ ...node }) };
 
-const { flushDrives, queueDrive, sendDrive, waitingDrives } = await import('../public/js/outbox.js');
-const { bodyToDraft, createDraft, draftToBody } = await import('../public/js/draft.js');
+const { flushDrives, pendingLoss, queueDrive, removeWaitingDrive, sendDrive, waitingDrives } = await import('../public/js/outbox.js');
+const { bodyToDraft, createDraft, draftHasContent, draftToBody } = await import('../public/js/draft.js');
 
 test('envoi : une erreur de proxy ou de tunnel compte comme une coupure, pas une erreur de l’application', async (t) => {
   let answer;
@@ -27,11 +27,29 @@ test('envoi : une erreur de proxy ou de tunnel compte comme une coupure, pas une
   await assert.rejects(sendDrive('enfant', {}), { status: 500, fromApp: true });
 });
 
-test('file des sorties : un 404 qui ne vient pas de l’application ne retire rien', async (t) => {
+test('file des sorties : un 404 qui ne vient pas de l’application ne retire rien et garde l’erreur', async (t) => {
   queueDrive('enfant', { id: 'sortie', date: '2026-01-01' });
   t.mock.method(globalThis, 'fetch', async () => new Response('<h1>Not Found</h1>', { status: 404 }));
   assert.equal(await flushDrives(), 0);
   assert.equal(waitingDrives().length, 1);
+  assert.ok(waitingDrives()[0].error);
+  assert.equal(pendingLoss().length, 1);
+  removeWaitingDrive('sortie');
+  assert.equal(waitingDrives().length, 0);
+  assert.equal(pendingLoss().length, 0);
+});
+
+test('brouillon de sortie : détection de contenu', () => {
+  const empty = createDraft('enfant-1', { id: 'drv-1', date: '2026-05-01', items: [{ lesson: 'l1', level: null, text: '' }] });
+  assert.equal(draftHasContent(null), false);
+  assert.equal(draftHasContent(empty), false);
+  assert.equal(draftHasContent({ ...empty, startedAt: Date.now() }), true);
+  assert.equal(draftHasContent({ ...empty, minutes: '15' }), true);
+  assert.equal(draftHasContent({ ...empty, km: '10' }), true);
+  assert.equal(draftHasContent({ ...empty, note: 'Bien' }), true);
+  assert.equal(draftHasContent({ ...empty, tags: ['rain'] }), true);
+  assert.equal(draftHasContent({ ...empty, items: [{ lesson: 'l1', level: 'progress', text: '' }] }), true);
+  assert.equal(draftHasContent({ ...empty, items: [{ lesson: 'l1', level: null, text: 'Ok' }] }), true);
 });
 
 test('brouillon de sortie : conversion aller-retour fidèle', () => {

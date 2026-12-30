@@ -15,6 +15,8 @@ export const isParent = () => state.me?.user.kind === 'parent';
 export const isPublicPage = (hash) => /^#\/(about$|changelog$|invite\/|reset-password\/)/.test(hash);
 /** Recharge le compte et la coque (connexion, déconnexion, changement de famille). */
 export const reboot = () => window.dispatchEvent(new CustomEvent('l2d:boot'));
+/** Déconnecte le compte et recharge la coque sur `to`. */
+export const signOut = (to = '#/') => window.dispatchEvent(new CustomEvent('l2d:logout', { detail: { to } }));
 
 export async function loadHome() {
   const { learners, members } = await api.get('/home');

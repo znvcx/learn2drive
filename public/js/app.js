@@ -3,7 +3,7 @@ import { store } from './store.js';
 import { state, isParent, isPublicPage, loadHome, currentLearner, learnerInfo } from './state.js';
 import { esc, icon, $, $$, toast, toastError, wordmark, plural, confirmBox, setRefs } from './ui.js';
 import { install, isInstalled } from './pwa.js';
-import { flushDrives, waitingDrives } from './outbox.js';
+import { flushDrives, pendingLoss, waitingDrives } from './outbox.js';
 import * as auth from './views/auth.js';
 import * as home from './views/home.js';
 import * as today from './views/today.js';
@@ -76,13 +76,12 @@ function shell() {
     menu.open = false;
     install();
   });
-  $('[data-logout]')?.addEventListener('click', logout);
+  $('[data-logout]')?.addEventListener('click', () => logout());
   paintNetwork();
 }
 
-async function logout() {
-  const n = waitingDrives().length;
-  const lost = [n && `${plural(n, 'sortie attend', 'sorties attendent')} encore le réseau sur cet appareil.`, store.get('draft') && 'Une sortie commencée n’est pas enregistrée.'].filter(Boolean);
+async function logout(to = '#/') {
+  const lost = pendingLoss();
   if (lost.length && !(await confirmBox(`${lost.join(' ')} Se déconnecter efface tout cela.`, 'Se déconnecter'))) return;
   try {
     await api.post('/auth/logout');
@@ -92,7 +91,7 @@ async function logout() {
   }
   store.clear();
   state.me = null;
-  location.hash = '#/';
+  location.hash = to;
   boot();
 }
 
@@ -247,7 +246,8 @@ async function sendWaiting() {
   paintNetwork();
   if (!n) return;
   toast(`${plural(n, 'sortie enregistrée', 'sorties enregistrées')}.`);
-  if (!/\/drive$/.test(location.hash) && !$('dialog[open]')) navigate().catch(toastError);
+  const editing = document.activeElement?.matches?.('input, textarea, select') && $('#view')?.contains(document.activeElement);
+  if (!/\/drive$/.test(location.hash) && !$('dialog[open]') && !editing) navigate().catch(toastError);
 }
 window.addEventListener('online', () => sendWaiting().catch(() => {}));
 // « online » ne dit rien d'un réseau faible ni d'un serveur arrêté : la première réponse reçue relance aussi l'envoi.
@@ -265,6 +265,7 @@ window.addEventListener('hashchange', () => {
   navigate().catch(toastError);
 });
 window.addEventListener('l2d:boot', start);
+window.addEventListener('l2d:logout', (e) => logout(e.detail?.to || '#/'));
 /** Redessine la page affichée, après une modification. */
 window.addEventListener('l2d:refresh', () => navigate().catch(toastError));
 start();

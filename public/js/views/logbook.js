@@ -2,7 +2,8 @@
 import { api } from '../api.js';
 import { isParent, loadDetail } from '../state.js';
 import { $, busy, confirmBox, day, dialog, duration, esc, glyph, icon, km, plural, tagPicker, TAGS, today, toast } from '../ui.js';
-import { apply, isMe, lessonHref, remarksList, wireRemarks } from '../learner.js';
+import { apply, isMe, lessonHref, refresh, remarksList, wireRemarks } from '../learner.js';
+import { flushDrives, removeWaitingDrive, waitingDrives } from '../outbox.js';
 
 const PAGE = 30;
 const shown = new Map();
@@ -11,6 +12,7 @@ export async function render(root, id) {
   const d = await loadDetail(id);
   const { stats } = d;
   const p = isParent();
+  const pending = p ? waitingDrives().filter((x) => x.learner === id) : [];
   const byDrive = Map.groupBy(d.remarks, (r) => r.drive || null);
   const loose = byDrive.get(null) || [];
   const tagCounts = new Map();
@@ -24,6 +26,7 @@ export async function render(root, id) {
     return `${months.map(([k, list]) => month(d, list, allMonths.get(k), p, byDrive)).join('')}${rest > 0 ? `<p><button type="button" class="btn" data-more>Voir les sorties précédentes (${rest})</button></p>` : ''}`;
   };
   root.innerHTML = `<div class="spread"><h1 class="h1">Le carnet</h1><div class="row">${p ? `<a class="btn btn-main" href="#/l/${id}/drive">${icon('plus')}Noter une sortie</a>` : ''}${d.drives.length ? `<a class="btn" href="api/learners/${id}/drives.csv" download>${icon('download')}Exporter (tableur)</a>` : ''}</div></div>
+    ${pending.length ? pendingSection(pending) : ''}
     ${
       d.drives.length
         ? `<p>${plural(stats.drives, 'sortie')}, ${km(stats.km)}${stats.minutes ? `, ${duration(stats.minutes)} au volant` : ''}.</p>
@@ -39,6 +42,25 @@ export async function render(root, id) {
       $('[data-drives]', root).innerHTML = renderDrives();
       return;
     }
+    const pendingEl = e.target.closest('[data-pending]');
+    if (pendingEl && p) {
+      const pid = pendingEl.dataset.pending;
+      if (e.target.closest('[data-retry]')) {
+        return busy(e.target.closest('[data-retry]'), async () => {
+          const n = await flushDrives();
+          window.dispatchEvent(new CustomEvent('l2d:network'));
+          if (n) toast(`${plural(n, 'sortie enregistrée', 'sorties enregistrées')}.`);
+          else toast('Toujours impossible d’envoyer pour le moment.', { kind: 'error' });
+          refresh();
+        });
+      }
+      if (e.target.closest('[data-drop-pending]') && (await confirmBox('Supprimer cette sortie en attente ? Elle sera perdue définitivement.', 'Supprimer'))) {
+        removeWaitingDrive(pid);
+        window.dispatchEvent(new CustomEvent('l2d:network'));
+        refresh();
+      }
+      return;
+    }
     const li = e.target.closest('[data-drive]');
     const x = li && d.drives.find((y) => y.id === li.dataset.drive);
     if (!x) return;
@@ -48,6 +70,12 @@ export async function render(root, id) {
     if (e.target.closest('[data-del]') && (await confirmBox('Supprimer cette sortie et ses remarques ? Les niveaux donnés ce jour-là sont annulés.', 'Supprimer'))) busy(li, async () => apply(await api.del(`/drives/${x.id}`)));
   });
 }
+
+const pendingSection = (list) => `<section class="sec" data-outbox><h2 class="h2">${plural(list.length, 'sortie en attente', 'sorties en attente')}</h2><p class="muted">Ces sorties ne sont pas encore enregistrées sur le serveur. Ne les note pas une deuxième fois.</p><ul class="drives">${list.map((item) => {
+  const b = item.body;
+  const meta = [b.minutes && duration(Number(String(b.minutes).replace(',', '.')) || 0), b.km && km(Number(String(b.km).replace(',', '.')) || 0), ...(b.tags || []).map((t) => TAGS[t]?.toLowerCase()).filter(Boolean)].filter(Boolean).join(', ');
+  return `<li data-pending="${esc(b.id)}"><h3 class="h2">${esc(day(b.date))}</h3>${meta ? `<p class="muted">${esc(meta)}</p>` : ''}${b.note ? `<p class="said">${esc(b.note)}</p>` : ''}${item.error ? `<p class="notice">${esc(item.error)}</p>` : '<p class="muted small">En attente de réseau.</p>'}<div class="row"><button type="button" class="btn btn-sm" data-retry>Réessayer</button><button type="button" class="btn btn-sm btn-ghost danger" data-drop-pending>Supprimer</button></div></li>`;
+}).join('')}</ul></section>`;
 
 const sum = (list, k) => list.reduce((n, x) => n + (x[k] || 0), 0);
 const month = (d, list, all, p, byDrive) => {
