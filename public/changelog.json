@@ -3,6 +3,7 @@
     "version": null,
     "date": "2026-12-30",
     "changes": [
+      "Certaines suppressions restent rapides même quand ton suivi grandit.",
       "Si l'application ne peut pas démarrer, elle te dit maintenant clairement pourquoi.",
       "Le chrono d'une sortie affiche mieux la durée que tu saisis à la main.",
       "Les consignes d'installation sont plus claires pour protéger ton espace.",

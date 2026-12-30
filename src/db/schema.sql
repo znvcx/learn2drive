@@ -109,6 +109,8 @@ CREATE TABLE IF NOT EXISTS lessons (
   planned    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS lessons_learner ON lessons (learner_id, parent_id, position);
+-- Sans lui, chaque leçon supprimée fait relire toute la table pour trouver ses sous-leçons.
+CREATE INDEX IF NOT EXISTS lessons_parent ON lessons (parent_id);
 
 -- Une sortie en voiture. uuid est choisi par l'appareil : un renvoi après une coupure de réseau ne crée pas de doublon.
 CREATE TABLE IF NOT EXISTS drives (
@@ -141,6 +143,8 @@ CREATE TABLE IF NOT EXISTS remarks (
 );
 CREATE INDEX IF NOT EXISTS remarks_learner ON remarks (learner_id, happened_on);
 CREATE INDEX IF NOT EXISTS remarks_lesson ON remarks (lesson_id, happened_on);
+-- Sans lui, chaque sortie supprimée fait relire toutes les remarques.
+CREATE INDEX IF NOT EXISTS remarks_drive ON remarks (drive_id);
 
 -- Maintient lessons.level aligné sur la remarque parentale la plus récente qui porte un niveau.
 CREATE TRIGGER IF NOT EXISTS remarks_level_ai
