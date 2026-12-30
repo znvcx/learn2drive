@@ -8,6 +8,7 @@ services:
       - "127.0.0.1:3300:3300"
     environment:
       # Code à saisir pour devenir administrateur en créant le premier compte.
+      # Remplace « change-moi » par ton propre code avant de démarrer : cette valeur est publique.
       SETUP_CODE: "change-moi"
       # Derrière un proxy HTTPS :
       # SECURE_COOKIES: "true"

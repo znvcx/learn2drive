@@ -3,6 +3,7 @@ node_modules/
 /data-demo/
 .env
 .secret
+compose.yaml
 *.log
 .DS_Store
 .auto-improve/

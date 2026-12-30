@@ -53,6 +53,7 @@ Pour l'ouvrir sur Internet, place-la derrière un proxy HTTPS, copie `.env.examp
 
 ```bash
 cp compose.example.yaml compose.yaml
+# Dans compose.yaml, remplace « change-moi » par ton propre code d'installation.
 docker compose up -d
 ```
 
