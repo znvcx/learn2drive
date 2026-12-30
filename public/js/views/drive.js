@@ -111,8 +111,10 @@ export async function render(root, id) {
   });
 
   const btn = $('[data-timer]', root);
+  // La durée saisie peut s'écrire avec une virgule ; illisible, elle compte pour zéro.
+  const typed = () => Number(String(draft.minutes).replace(',', '.')) || 0;
   const paintClock = () => {
-    $('[data-clock]', root).textContent = draft.startedAt ? clock(Date.now() - draft.startedAt) : draft.minutes ? clock(draft.minutes * 60_000) : '0:00';
+    $('[data-clock]', root).textContent = clock(draft.startedAt ? Date.now() - draft.startedAt : typed() * 60_000);
   };
   const paintTimer = () => {
     btn.innerHTML = draft.startedAt ? `${icon('stop')}Arrivés` : `${icon('play')}C’est parti`;
@@ -152,7 +154,7 @@ export async function render(root, id) {
       // Un brouillon préparé la veille part à la date du jour.
       if (!draft.minutes) form.date.value = draft.date = today();
       paintDay();
-      draft.startedAt = Date.now() - (Number(draft.minutes) || 0) * 60_000;
+      draft.startedAt = Date.now() - typed() * 60_000;
     }
     save();
     paintTimer();
