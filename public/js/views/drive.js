@@ -174,9 +174,12 @@ export async function render(root, id) {
   });
   work.addEventListener('click', (e) => {
     if (!e.target.closest('[data-rm]')) return;
-    draft.items.splice(e.target.closest('[data-i]').dataset.i, 1);
+    const i = Number(e.target.closest('[data-i]').dataset.i);
+    draft.items.splice(i, 1);
     save();
     paintWork();
+    // La liste est redessinée : la main passe à la leçon voisine, sinon au bouton d'ajout.
+    ($$('[data-rm]', work)[Math.min(i, draft.items.length - 1)] || $('[data-add]', root)).focus();
   });
   $('[data-add]', root).addEventListener('click', () => {
     const taken = new Set(draft.items.map((x) => x.lesson));

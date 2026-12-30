@@ -98,7 +98,8 @@ export async function render(root, id) {
       const dir = has('up') ? 'up' : 'down';
       await busy(b, async () => apply(await api.post(`/lessons/${x.id}/move`, { dir })));
       // La page est redessinée : le bouton garde la main, pour enchaîner.
-      setTimeout(() => $(`[data-id="${x.id}"] [data-${dir}]`)?.focus(), 250);
+      // Arrivé au bout de la liste, ce bouton est désactivé : un autre de la même ligne prend le relais.
+      setTimeout(() => ($(`[data-id="${x.id}"] [data-${dir}]:enabled`) || $(`[data-id="${x.id}"] button:enabled`))?.focus(), 250);
     }
   });
   return undefined;
