@@ -1,5 +1,12 @@
 [
   {
+    "version": null,
+    "date": "2026-12-30",
+    "changes": [
+      "Quand le serveur est injoignable, l'application garde mieux tes sorties et ton suivi sous la main."
+    ]
+  },
+  {
     "version": "0.1.6",
     "date": "2026-12-30",
     "changes": [

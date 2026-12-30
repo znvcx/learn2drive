@@ -38,8 +38,8 @@ async function request(method, path, body, ms) {
     } catch {
       // Page web d'un portail ou d'un proxy : traitée plus bas.
     }
-    // Le proxy répond, mais pas l'application (redémarrage, mise à jour) : pareil qu'une coupure.
-    if ([502, 503, 504].includes(res.status) && !data?.error) throw new Error('serveur absent');
+    // Le proxy ou le tunnel répond, mais pas l'application (redémarrage, serveur injoignable) : pareil qu'une coupure.
+    if (res.status >= 500 && !data?.error) throw new Error('serveur absent');
   } catch (err) {
     if (err.name === 'TimeoutError') slowUntil = Date.now() + 30_000;
     setOffline(true);

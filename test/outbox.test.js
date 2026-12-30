@@ -13,7 +13,18 @@ globalThis.location = { hash: '' };
 const node = { append() {}, remove() {}, addEventListener() {}, querySelector: () => null, classList: { add() {} }, style: {} };
 globalThis.document = { addEventListener() {}, getElementById: () => node, querySelector: () => node, createElement: () => ({ ...node }) };
 
-const { flushDrives, queueDrive, waitingDrives } = await import('../public/js/outbox.js');
+const { flushDrives, queueDrive, sendDrive, waitingDrives } = await import('../public/js/outbox.js');
+
+test('envoi : une erreur de proxy ou de tunnel compte comme une coupure, pas une erreur de l’application', async (t) => {
+  let answer;
+  t.mock.method(globalThis, 'fetch', async () => answer());
+  for (const status of [500, 502, 521, 530]) {
+    answer = () => new Response('<h1>Erreur</h1>', { status });
+    await assert.rejects(sendDrive('enfant', {}), { status: 0 });
+  }
+  answer = () => Response.json({ error: 'Erreur interne du serveur.' }, { status: 500 });
+  await assert.rejects(sendDrive('enfant', {}), { status: 500, fromApp: true });
+});
 
 test('file des sorties : un 404 qui ne vient pas de l’application ne retire rien', async (t) => {
   queueDrive('enfant', { id: 'sortie', date: '2026-01-01' });
