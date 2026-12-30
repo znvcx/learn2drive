@@ -2,6 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
 import { startApp, token } from './helpers.mjs';
 
 let app;
@@ -41,7 +42,7 @@ test('enfant : voit tout son suivi, ne modifie rien', async () => {
   assert.equal(d.learner.name, 'Noa');
   assert.equal((await noa.get('/home')).learners.length, 1);
   assert.equal((await noa.get('/home')).members.length, 0);
-  for (const [method, url, body] of [
+  const writeChecks = [
     ['PATCH', `/learners/${id}`, { name: 'X' }],
     ['DELETE', `/learners/${id}`],
     ['POST', '/learners', { name: 'X' }],
@@ -53,11 +54,34 @@ test('enfant : voit tout son suivi, ne modifie rien', async () => {
     ['POST', `/lessons/${lesson}/move`, { dir: 'down' }],
     ['POST', `/lessons/${lesson}/plan`, { on: true }],
     ['POST', `/learners/${id}/drives`, { km: 5 }],
+    ['PATCH', `/drives/${randomUUID()}`, { km: 5 }],
+    ['DELETE', `/drives/${randomUUID()}`],
+    ['POST', `/learners/${id}/ai/plan`, {}],
+    ['POST', `/learners/${id}/ai/improve`, {}],
+    ['POST', `/learners/${id}/ai/outing`, {}],
+    ['POST', `/lessons/${lesson}/ai/detail`, {}],
     ['POST', `/lessons/${lesson}/ai/advice`, {}],
     ['POST', `/learners/${id}/ai/debrief`, { story: 'x' }],
     ['POST', `/learners/${id}/ai/ask`, { wish: 'x' }],
+    ['DELETE', `/advice/${randomUUID()}`],
     ['POST', '/family/invites', {}],
+    ['DELETE', `/family/members/${randomUUID()}`],
+    ['POST', `/family/members/${randomUUID()}/reset-link`, {}],
     ['POST', '/family', {}],
+  ];
+  // Vérifie que toutes les routes d'écriture réservées aux parents sont bien couvertes.
+  const routeFiles = ['src/routes/family.js', 'src/routes/family/members.js', 'src/routes/family/learners.js', 'src/routes/family/drives.js', 'src/routes/family/ai.js'];
+  const normalize = (p) => p.replace(/\/:id(?=\/|$)/g, '/:id').replace(/\/[0-9a-f-]{8,}(?=\/|$)/gi, '/:id');
+  const tested = new Set(writeChecks.map(([m, u]) => `${m} ${normalize(u)}`));
+  for (const file of routeFiles) {
+    const src = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    for (const m of src.matchAll(/router\.(post|patch|put|delete)\('([^']+)'/g)) {
+      const key = `${m[1].toUpperCase()} ${m[2]}`;
+      assert.ok(tested.has(key), `Route d’écriture non testée en lecture seule : ${key} (${file})`);
+    }
+  }
+  for (const [method, url, body] of [
+    ...writeChecks,
     ['GET', '/me/engines'],
     ['PATCH', '/me', { name: 'X' }],
     ['DELETE', '/me', { password: 'un mot de passe long' }],

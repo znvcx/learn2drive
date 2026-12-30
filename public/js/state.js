@@ -26,12 +26,19 @@ export const currentLearner = () => {
 };
 export const learnerInfo = (id) => state.learners.find((l) => l.id === id);
 
-/** Suivi complet d'un enfant. Les modifications renvoient le suivi à jour : setDetail évite de le relire. */
+let freshDetailId = null;
+/** Suivi complet d'un enfant. Réutilise une fois le suivi fraîchement reçu par setDetail(d, true). */
 export async function loadDetail(id) {
+  if (freshDetailId === id && state.detail?.learner.id === id) {
+    freshDetailId = null;
+    return state.detail;
+  }
+  freshDetailId = null;
   return setDetail(await api.get(`/learners/${id}`));
 }
-export function setDetail(d) {
+export function setDetail(d, fresh = false) {
   state.detail = d;
+  freshDetailId = fresh ? d.learner.id : null;
   store.set('learner', d.learner.id);
   primeCache(`/learners/${d.learner.id}`, d);
   return d;

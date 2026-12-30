@@ -1,6 +1,7 @@
 // Les sorties finies sans réseau attendent ici. Leur identifiant est choisi sur l'appareil :
 // un envoi répété ne crée pas de doublon.
 import { api } from './api.js';
+import { bodyToDraft } from './draft.js';
 import { store } from './store.js';
 import { toast } from './ui.js';
 
@@ -30,8 +31,7 @@ export async function flushDrives() {
         if (err.status === 400) {
           // Une valeur est refusée : la sortie redevient un brouillon à corriger, dès que la place est libre.
           if (store.get('draft') || /\/drive$/.test(location.hash)) continue;
-          const { remarks, ...rest } = item.body;
-          if (!store.set('draft', { learner: item.learner, startedAt: null, ...rest, items: remarks })) continue;
+          if (!store.set('draft', bodyToDraft(item.learner, item.body))) continue;
           toast(`La sortie du ${item.body.date} est à corriger : ${err.message} Touche « Reprendre la sortie ».`, { kind: 'error', ms: 9000 });
         } else toast(`Une sortie du ${item.body.date} n’a pas pu être enregistrée : ${err.message}`, { kind: 'error', ms: 9000 });
       }

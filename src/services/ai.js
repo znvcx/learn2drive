@@ -26,9 +26,36 @@ const arr = (items) => ({ type: 'array', items });
 const CARD = { title: S, goal: S, how: S, exercise: S, watch: S };
 const CARD_HELP = `Champs d'une leçon : "title" (60 caractères au plus), "goal" (ce que l'élève sait faire quand c'est acquis, observable), "how" (ce que le parent montre et dit, 2 à 5 étapes, une par ligne séparée par \\n), "exercise" (l'exercice à faire), "watch" (l'erreur fréquente à surveiller).`;
 
-/** Notes écrites par la famille : prénom masqué, guillemets neutralisés. */
-function masker(name) {
-  const re = name.length > 1 ? new RegExp(`(?<!\\p{L})${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, 'giu') : null;
+const ACCENTS = {
+  a: '[aàâäáãå]',
+  e: '[eéèêë]',
+  i: '[iîïíì]',
+  o: '[oôöóòõ]',
+  u: '[uùûüú]',
+  y: '[yÿý]',
+  c: '[cç]',
+  n: '[nñ]',
+};
+const escapeChar = (ch) => {
+  if (ch === "'" || ch === '’' || ch === 'ʼ') return "['’ʼ]";
+  const base = ch.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  if (ACCENTS[base]) return `${ACCENTS[base]}\\p{M}*`;
+  return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+};
+const toPattern = (part) =>
+  part
+    .normalize('NFC')
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .map((w) => [...w].map(escapeChar).join(''))
+    .join('[\\s-]+');
+
+/** Notes écrites par la famille : prénom masqué (y compris variantes et parties d'un prénom composé), guillemets neutralisés. */
+export function masker(name) {
+  const clean = String(name || '').normalize('NFC').trim();
+  const parts = clean.length > 1 ? clean.split(/[\s-]+/).filter((p) => p.length >= 3) : [];
+  const candidates = [...new Set([clean, ...parts].filter((p) => p.length > 1))].sort((a, b) => b.length - a.length);
+  const re = candidates.length ? new RegExp(`(?<![\\p{L}\\p{M}])(?:${candidates.map(toPattern).join('|')})(?![\\p{L}\\p{M}])`, 'giu') : null;
   return (s, max = 600) => {
     const t = cleanText(s, max).replace(/"{3,}/g, "''");
     return re ? t.replace(re, 'l’élève') : t;
@@ -60,15 +87,25 @@ const remarkLines = (list, mask) =>
     .join('\n') || '- aucune';
 
 const KEEP_DAYS = 30;
+const inflight = new Map();
 /**
  * Pose une question à l'IA, ou reprend la réponse déjà payée si rien n'a changé depuis.
+ * Deux demandes identiques lancées en même temps partagent le même appel.
  * Renvoie { data, reused, keep } : keep() garde la réponse, une fois vérifié qu'elle est utilisable.
  */
 async function ask(user, l, kind, request) {
   const key = sha256(`${l.id}\n${kind}\n${SYSTEM}\n${request.prompt}`);
   const known = q.one('SELECT content FROM ai_cache WHERE key = ? AND created_at > ?', key, now(-KEEP_DAYS * 86_400_000));
   if (known) return { data: JSON.parse(known.content), reused: true, keep() {} };
-  const data = await call(user, kind, request);
+  if (inflight.has(key)) return { data: await inflight.get(key), reused: true, keep() {} };
+  const pending = call(user, kind, request);
+  inflight.set(key, pending);
+  let data;
+  try {
+    data = await pending;
+  } finally {
+    inflight.delete(key);
+  }
   const keep = () => {
     q.run('DELETE FROM ai_cache WHERE created_at <= ?', now(-KEEP_DAYS * 86_400_000));
     q.run('INSERT OR REPLACE INTO ai_cache (key, learner_id, content) SELECT ?, id, ? FROM learners WHERE id = ?', key, JSON.stringify(data), l.id);

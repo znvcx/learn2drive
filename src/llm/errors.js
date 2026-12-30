@@ -34,6 +34,17 @@ export function redactSecret(text, apiKey) {
     .replace(/\bAIza[0-9A-Za-z_-]{16,}/g, 'AIza***');
 }
 
+/** Erreur de réponse inutilisable (coupée, refusée) avec usage facturé. */
+export function badOutputError(provider, reason, usage) {
+  const who = NAMES[provider] || provider;
+  const message = reason === 'refusal'
+    ? `${who} a refusé de répondre à cette demande.`
+    : reason === 'length'
+      ? `${who} a atteint sa limite de longueur avant de finir.`
+      : `${who} a renvoyé une réponse inutilisable.`;
+  return Object.assign(new LLMError(message, { provider, badOutput: true }), { usage });
+}
+
 /** Lit le JSON d'une réponse 2xx, ou lève une LLMError lisible si le serveur renvoie autre chose (page HTML, réponse coupée). */
 export async function readJSON(provider, res) {
   try {

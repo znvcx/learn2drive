@@ -14,6 +14,7 @@ const node = { append() {}, remove() {}, addEventListener() {}, querySelector: (
 globalThis.document = { addEventListener() {}, getElementById: () => node, querySelector: () => node, createElement: () => ({ ...node }) };
 
 const { flushDrives, queueDrive, sendDrive, waitingDrives } = await import('../public/js/outbox.js');
+const { bodyToDraft, createDraft, draftToBody } = await import('../public/js/draft.js');
 
 test('envoi : une erreur de proxy ou de tunnel compte comme une coupure, pas une erreur de l’application', async (t) => {
   let answer;
@@ -31,4 +32,22 @@ test('file des sorties : un 404 qui ne vient pas de l’application ne retire ri
   t.mock.method(globalThis, 'fetch', async () => new Response('<h1>Not Found</h1>', { status: 404 }));
   assert.equal(await flushDrives(), 0);
   assert.equal(waitingDrives().length, 1);
+});
+
+test('brouillon de sortie : conversion aller-retour fidèle', () => {
+  const d = createDraft('enfant-1', { id: 'drv-1', date: '2026-05-01', items: [{ lesson: 'l1', level: 'progress', text: 'Bien' }, { lesson: 'l2', level: null, text: '   ' }] });
+  Object.assign(d, { minutes: '45', km: '18,5', tags: ['rain'], note: 'Calme' });
+  const body = draftToBody(d);
+  assert.equal(body.remarks.length, 1);
+  assert.deepEqual(bodyToDraft('enfant-1', body), {
+    learner: 'enfant-1',
+    id: 'drv-1',
+    date: '2026-05-01',
+    startedAt: null,
+    minutes: '45',
+    km: '18,5',
+    tags: ['rain'],
+    note: 'Calme',
+    items: [{ lesson: 'l1', level: 'progress', text: 'Bien' }],
+  });
 });

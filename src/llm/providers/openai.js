@@ -1,4 +1,4 @@
-import { httpError, readJSON } from '../errors.js';
+import { badOutputError, httpError, readJSON } from '../errors.js';
 import { safeRequest } from '../../lib/net.js';
 
 /** OpenAI officiel, ou tout serveur compatible (Mistral, OpenRouter, Ollama, LM Studio…). */
@@ -34,7 +34,11 @@ export async function complete({ apiKey, model, baseUrl, provider }, { system, p
     : await safeRequest(url, { headers, body: JSON.stringify(body), timeout: 240_000 });
   if (!res.ok) throw await httpError(provider, res, apiKey);
   const data = await readJSON(provider, res);
-  const text = data.choices?.[0]?.message?.content ?? '';
+  const choice = data.choices?.[0];
   const u = data.usage || {};
-  return { text, usage: { input: u.prompt_tokens || 0, output: u.completion_tokens || 0 } };
+  const usage = { input: u.prompt_tokens || 0, output: u.completion_tokens || 0 };
+  if (choice?.finish_reason === 'length') throw badOutputError(provider, 'length', usage);
+  if (choice?.finish_reason === 'content_filter') throw badOutputError(provider, 'refusal', usage);
+  const text = choice?.message?.content ?? '';
+  return { text, usage };
 }

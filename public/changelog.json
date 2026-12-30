@@ -3,6 +3,8 @@
     "version": null,
     "date": "2026-12-30",
     "changes": [
+      "Évite de recharger tout le suivi après une modification et corrige le retour en arrière pendant le choix d’une nouvelle sortie.",
+      "Améliore le masquage du prénom pour l’IA, explique mieux quand une réponse d’IA est coupée ou refusée, et évite les appels payants en double.",
       "Au clavier, tu gardes ta place quand tu retires ou déplaces une leçon.",
       "Certaines suppressions restent rapides même quand ton suivi grandit.",
       "Si l'application ne peut pas démarrer, elle te dit maintenant clairement pourquoi.",

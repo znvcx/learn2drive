@@ -1,11 +1,12 @@
 // Demandes à l'IA et suppression des conseils enregistrés.
 import { Router } from 'express';
 import { cleanText } from '../../lib/util.js';
-import { rateLimit } from '../../lib/auth.js';
+import { rateLimit, requireParent } from '../../lib/auth.js';
 import * as L from '../../services/learners.js';
 import * as ai from '../../services/ai.js';
 
 export const router = Router();
+router.use(requireParent);
 
 const learner = (req) => L.learnerFor(req.user, req.params.id);
 const send = (req, res, learnerUuid, extra = {}) => res.json({ ...L.detail(L.learnerFor(req.user, learnerUuid)), ...extra });

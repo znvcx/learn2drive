@@ -4,9 +4,9 @@ import { state, setDetail, isParent } from './state.js';
 import { esc, icon, $, $$, busy, confirmBox, day, dialog, glyph, plural, steps, toast, LEVELS, levelPicker } from './ui.js';
 
 export const refresh = () => window.dispatchEvent(new CustomEvent('l2d:refresh'));
-/** Applique un suivi renvoyé par le serveur et redessine la page. */
+/** Applique un suivi renvoyé par le serveur et redessine la page sans le retélécharger. */
 export const apply = (d) => {
-  setDetail(d);
+  setDetail(d, true);
   refresh();
 };
 

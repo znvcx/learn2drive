@@ -1,4 +1,4 @@
-import { httpError, readJSON } from '../errors.js';
+import { badOutputError, httpError, readJSON } from '../errors.js';
 
 /**
  * Réflexion réduite au minimum : comprendre une demande et classer une liste n'en demandent pas beaucoup,
@@ -36,8 +36,15 @@ export async function complete({ apiKey, model }, { system, prompt, maxTokens, t
   });
   if (!res.ok) throw await httpError('gemini', res, apiKey);
   const data = await readJSON('gemini', res);
-  const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
   // Les jetons de réflexion sont facturés comme des jetons de sortie.
   const u = data.usageMetadata || {};
-  return { text, usage: { input: u.promptTokenCount || 0, output: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) } };
+  const usage = { input: u.promptTokenCount || 0, output: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) };
+  if (data.promptFeedback?.blockReason) throw badOutputError('gemini', 'refusal', usage);
+  const candidate = data.candidates?.[0];
+  if (candidate?.finishReason === 'MAX_TOKENS') throw badOutputError('gemini', 'length', usage);
+  if (['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII'].includes(candidate?.finishReason)) {
+    throw badOutputError('gemini', 'refusal', usage);
+  }
+  const text = (candidate?.content?.parts || []).map((p) => p.text || '').join('');
+  return { text, usage };
 }

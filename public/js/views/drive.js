@@ -4,6 +4,7 @@ import { store } from '../store.js';
 import { api } from '../api.js';
 import { loadDetail, setDetail } from '../state.js';
 import { $, $$, busy, confirmBox, day, de, dialog, esc, glyph, icon, levelPicker, plural, steps, tagPicker, toast, today } from '../ui.js';
+import { createDraft, draftToBody } from '../draft.js';
 import { queueDrive, sendDrive } from '../outbox.js';
 import { celebrate, roadTimer } from '../scene.js';
 import { aiReady, find, lastRemark, nextItems, norm, same, WAIT } from '../learner.js';
@@ -23,11 +24,12 @@ export async function render(root, id) {
   const d = await loadDetail(id);
   let draft = store.get('draft');
   if (draft?.learner !== id) {
+    const here = location.hash;
     if (draft && !(await confirmBox('Une autre sortie n’est pas terminée. En commencer une nouvelle l’efface.', 'Commencer une nouvelle sortie'))) {
-      location.hash = `#/l/${draft.learner}/drive`;
+      if (location.hash === here) location.hash = `#/l/${draft.learner}/drive`;
       return undefined;
     }
-    draft = { learner: id, id: uuid(), date: today(), startedAt: null, minutes: '', km: '', tags: [], note: '', items: nextItems(d).map((lesson) => ({ lesson, level: null, text: '' })) };
+    draft = createDraft(id, { id: uuid(), date: today(), items: nextItems(d).map((lesson) => ({ lesson, level: null, text: '' })) });
   }
   draft.items = draft.items.filter((it) => find(d, it.lesson));
   let dirty = false;
@@ -234,7 +236,7 @@ export async function render(root, id) {
     // Vérifié ici aussi : sans réseau, un refus du serveur n'arriverait que bien plus tard.
     if (wrong(draft.minutes, 1440)) return fix('minutes', 'La durée s’écrit en minutes, par exemple 45.');
     if (wrong(draft.km, 2000)) return fix('km', 'Les kilomètres s’écrivent en chiffres, par exemple 18 ou 18,5.');
-    const body = { id: draft.id, date: draft.date, minutes: draft.minutes, km: draft.km, tags: draft.tags, note: draft.note, remarks: draft.items.filter((x) => x.level || x.text.trim()) };
+    const body = draftToBody(draft);
     busy($('.btn-main', form), async () => {
       try {
         const next = setDetail(await sendDrive(id, body));

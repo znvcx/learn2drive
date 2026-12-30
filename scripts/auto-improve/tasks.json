@@ -116,6 +116,21 @@
     "focus": "Audite les règles métier IA (src/services/ai.js, src/services/engines.js, src/routes/engines.js, src/llm/*, public/js/engines.js) : masquage du prénom (masker), réutilisation des réponses déjà payées (ask/keep()), absence d'appel sans geste du parent, validation des réponses et parité entre fournisseurs."
   },
   {
+    "id": "telemetrie",
+    "area": "sécurité",
+    "title": "Télémétrie et vie privée",
+    "scope": "fix",
+    "sensitive": true,
+    "focus": "Vérifie la télémétrie (src/services/telemetry.js, public/js/telemetry.js) selon la règle d'AGENTS.md : rien ne part sans un oui explicite de l'administrateur, seuls les totaux sont envoyés, le retrait efface l'identifiant d'instance, TELEMETRY_URL vide coupe tout."
+  },
+  {
+    "id": "contenus",
+    "area": "données",
+    "title": "Règles par pays et programme intégré",
+    "scope": "report",
+    "focus": "Relit src/data/countries.js et src/data/program.js : vérifie l'âge de CHECKED, les sources officielles par pays, et la cohérence entre rules, waitMonths, targetKm et le programme. Ne rien modifier sans source."
+  },
+  {
     "id": "audit-architecture",
     "area": "méta",
     "title": "Audit d'architecture",
