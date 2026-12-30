@@ -73,6 +73,9 @@ export function removeMember(user, memberUuid) {
     tx(() => {
       q.run('UPDATE learners SET user_id = NULL WHERE user_id = ?', m.id);
       q.run("UPDATE users SET family_id = NULL, kind = 'parent' WHERE id = ?", m.id);
+      // Les liens déjà en main de la personne retirée ne doivent pas lui rouvrir la porte.
+      q.run('DELETE FROM invites WHERE author_id = ?', m.id);
+      if (m.kind === 'parent') q.run("DELETE FROM reset_tokens WHERE admin_issued = 0 AND user_id IN (SELECT id FROM users WHERE family_id = ? AND kind = 'learner')", user.family_id);
     });
   }
 }

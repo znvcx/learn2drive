@@ -324,9 +324,14 @@ test('deuxième parent : invité, il modifie et profite de la clé de la famille
   assert.equal((await sam.get('/me/engines')).engines.length, 0);
   await sam.patch(`/learners/${id}`, { examDate: '2027-06-01' });
   assert.equal((await app.browser().call('GET', `/invites/${token(path)}`)).status, 404, 'le lien ne sert qu’une fois');
-  const m = (await camille.get('/home')).members.find((x) => x.name === 'Sam');
+  const home = await camille.get('/home');
+  const m = home.members.find((x) => x.name === 'Sam');
+  const kept = (await sam.post('/family/invites', {})).path;
+  const reset = (await sam.post(`/family/members/${home.members.find((x) => x.kind === 'learner').id}/reset-link`)).path;
   await camille.del(`/family/members/${m.id}`);
   assert.equal((await sam.call('GET', `/learners/${id}`)).status, 404);
+  assert.equal((await sam.call('POST', `/invites/${token(kept)}/accept`)).status, 404, 'son invitation ne le fait pas revenir');
+  assert.equal((await app.browser().call('GET', `/auth/reset/${token(reset)}`)).status, 404, 'son lien pour l’élève ne sert plus');
 });
 
 test('une invitation enfant reste disponible après le refus d’un compte administrateur', async () => {
