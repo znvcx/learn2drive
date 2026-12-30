@@ -24,7 +24,7 @@ Application web familiale pour transmettre la conduite **pratique**. La théorie
 - **Une sortie est renvoyée sans doublon** : son identifiant est choisi sur l'appareil.
 - Toute écriture exige l'en-tête `x-learn2drive`. Pas de script dans le HTML (CSP). Toute valeur affichée passe par `esc()`.
 - Adresses relatives partout : l'application vit aussi dans un sous-dossier. Un nouveau fichier de `public/js` s'ajoute à la liste de `public/sw.js`.
-- Aucune ressource externe, aucun traceur.
+- Aucune ressource externe, aucun traceur. Seul envoi admis : les totaux de `src/services/telemetry.js`, après un oui de l'administrateur. Ne rien y ajouter sans reposer la question.
 
 ## Écriture et design
 - Français, tutoiement, phrases courtes, pas d'emoji ni de tiret cadratin. Dire « l'élève » dans les fiches, sans supposer « il » ou « elle ».

@@ -5,6 +5,7 @@ import { config } from './config.js';
 import { db } from './db/index.js';
 import { loadUser, requireAuth, requireAdmin, requireHeader, rateLimit } from './lib/auth.js';
 import { router as authRoutes } from './routes/auth.js';
+import { startTelemetry } from './services/telemetry.js';
 import { adminExists, hasAnyUser, mePayload } from './services/users.js';
 import { router as meRoutes } from './routes/me.js';
 import { router as adminRoutes } from './routes/admin.js';
@@ -121,6 +122,9 @@ const server = app.listen(config.port, config.host, () => {
   console.log(`\n  Learn2Drive tourne sur http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}\n`);
   if (!adminExists()) console.log(config.setupCode ? "  Crée le premier compte avec le code d'installation pour devenir administrateur." : '  Le premier compte créé deviendra administrateur.');
 });
+
+// Statistiques communes : une fois par semaine, seulement si l'administrateur a dit oui.
+startTelemetry();
 
 let stopping = false;
 for (const signal of ['SIGTERM', 'SIGINT'])

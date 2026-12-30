@@ -76,6 +76,12 @@ docker compose up -d
 - Le serveur lit aussi la liste publique des tarifs d'OpenRouter pour estimer les dépenses. `PRICES_URL=` (vide) coupe cet appel.
 - L'application n'envoie pas d'e-mails. Mot de passe perdu : un parent crée un lien pour son enfant, un administrateur pour un parent. Depuis le serveur : `npm run reset-link -- personne@exemple.org`.
 
+## Participation aux statistiques
+
+À sa première visite, l'administrateur voit un écran qui lui demande si son instance peut être comptée. Sans son accord, rien n'est envoyé. S'il accepte, l'instance envoie une fois par semaine à [ping.zrx.one](https://ping.zrx.one/) : un numéro tiré au hasard, le nom et la version de l'application, le nombre de comptes et le nombre de comptes actifs depuis 30 jours. Aucun nom, aucune adresse, aucun contenu.
+
+Le choix se change à tout moment dans **Administration**, « Participation » ; l'instance est alors retirée des chiffres. `TELEMETRY_URL=` (vide) supprime la question et tout envoi.
+
 ## Prudence
 
 Les fiches ne remplacent ni un moniteur ni les règles de ton pays. L'accompagnateur reste responsable, et l'application se remplit à l'arrêt.

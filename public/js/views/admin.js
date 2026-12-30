@@ -1,6 +1,7 @@
 // Administration de l'instance : inscriptions, IA partagée, comptes.
 import { api } from '../api.js';
 import { mountEngines } from '../engines.js';
+import { mountTelemetryCard } from '../telemetry.js';
 import { reboot, state } from '../state.js';
 import { $, agoDate, busy, confirmBox, esc, shareLink, toast } from '../ui.js';
 
@@ -14,6 +15,7 @@ export async function render(root) {
       <div class="fields"><label class="field"><span>Demandes par parent et par jour</span><input name="dailyQuota" inputmode="numeric" value="${esc(s.dailyQuota)}"><small>0 : sans limite.</small></label><label class="field"><span>Budget par mois ($)</span><input name="monthlyBudget" inputmode="decimal" value="${esc(s.monthlyBudget)}"><small>0 : sans limite. Dépensé ce mois : ${spent.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} $.</small></label></div>
       <div><button class="btn btn-main">Enregistrer</button></div></form></section>
     <section class="sec narrow"><h2 class="h2">IA de l’instance</h2><p class="muted">Clé commune à toutes les familles. Pour la tienne seule, passe plutôt par tes réglages.</p><div data-engines></div></section>
+    <section class="sec narrow"><h2 class="h2">Participation</h2><div data-telemetry></div></section>
     <section class="sec"><h2 class="h2">Comptes</h2><ul class="people" data-users></ul></section></div>`;
   const list = $('[data-users]', root);
   const paint = (all) => {
@@ -46,5 +48,6 @@ export async function render(root) {
       reboot();
     });
   });
+  mountTelemetryCard($('[data-telemetry]', root));
   await mountEngines($('[data-engines]', root), { base: '/admin/engines', onChange: async () => (state.me = await api.get('/auth/me')) });
 }

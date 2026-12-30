@@ -42,6 +42,8 @@ export const config = {
   allowPrivateUrls: bool(process.env.ALLOW_PRIVATE_URLS, false),
   // Catalogue public des tarifs. Vide (PRICES_URL=) : aucun appel, les prix se saisissent à la main.
   pricesUrl: process.env.PRICES_URL ?? 'https://openrouter.ai/api/v1/models',
+  // Statistiques communes (instances et comptes), envoyées seulement si l'administrateur dit oui. Vide : la question n'est pas posée.
+  telemetryUrl: process.env.TELEMETRY_URL ?? 'https://ping.zrx.one/',
   // Code à saisir pour devenir administrateur en créant le premier compte.
   setupCode: process.env.SETUP_CODE || '',
   // Chemin public de l'application derrière le proxy (ex. /learn2drive). Limite aussi le cookie de session.

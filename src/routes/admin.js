@@ -7,11 +7,17 @@ import { instanceSpendThisMonth } from '../services/engines.js';
 import { deleteUser } from '../services/families.js';
 import { listUsers, findByUuid, updateUserAccess, createResetToken } from '../services/users.js';
 import { engineRoutes } from './engines.js';
+import { telemetryStatus, setTelemetry } from '../services/telemetry.js';
 
 export const router = Router();
 
 router.get('/', (_req, res) => res.json({ settings: allSettings(), users: listUsers(), spent: instanceSpendThisMonth(), sso: !!config.sso.header }));
 router.patch('/settings', (req, res) => res.json({ settings: updateSettings(req.body) }));
+router.get('/telemetry', (_req, res) => res.json(telemetryStatus()));
+router.post('/telemetry', (req, res) => {
+  if (typeof req.body.enabled !== 'boolean') throw new HttpError(400, 'Réponds par oui ou par non.');
+  res.json(setTelemetry(req.body.enabled));
+});
 router.use('/engines', engineRoutes(() => null));
 
 function target(req) {

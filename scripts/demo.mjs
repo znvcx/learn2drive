@@ -5,7 +5,7 @@ import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..', 'data-demo');
 fs.rmSync(dir, { recursive: true, force: true });
-Object.assign(process.env, { DATA_DIR: dir, APP_SECRET: process.env.APP_SECRET || 'demo'.repeat(10), PORT: process.env.PORT || '3301', ALLOW_PRIVATE_URLS: 'true' });
+Object.assign(process.env, { DATA_DIR: dir, APP_SECRET: process.env.APP_SECRET || 'demo'.repeat(10), PORT: process.env.PORT || '3301', ALLOW_PRIVATE_URLS: 'true', TELEMETRY_URL: '' });
 
 await import('../src/server.js');
 const base = `http://127.0.0.1:${process.env.PORT}/api`;

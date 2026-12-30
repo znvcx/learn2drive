@@ -15,6 +15,7 @@ const SHELL = [
   'js/pwa.js',
   'js/scene.js',
   'js/state.js',
+  'js/telemetry.js',
   'js/store.js',
   'js/theme.js',
   'js/ui.js',

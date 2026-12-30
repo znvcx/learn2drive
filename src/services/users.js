@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import { hashPassword, sha256, randomToken } from '../lib/crypto.js';
 import { HttpError, cleanText } from '../lib/util.js';
 import { getSetting } from './settings.js';
+import { askTelemetry } from './telemetry.js';
 import { enginesFor, familyUsage, usedToday } from './engines.js';
 
 export const adminExists = () => !!q.one("SELECT 1 FROM users WHERE role = 'admin' AND disabled = 0");
@@ -24,6 +25,7 @@ export function mePayload(userId) {
   const engines = parent ? enginesFor(u) : { chain: [], reason: null };
   const quota = getSetting('dailyQuota');
   return {
+    telemetryAsk: askTelemetry(u.role === 'admin'),
     user: { id: u.uuid, login: u.login, name: u.name, role: u.role, kind: u.kind, hasFamily: !!u.family_id, hasPassword: !!u.password_hash, sso: !!u.sso_user },
     portal: u.sso_user ? config.sso.portal || null : null,
     ai: { available: engines.chain.length > 0, instance: !!engines.instance, reason: engines.reason, month: parent && u.family_id ? familyUsage(u.family_id) : null, quota: engines.instance && u.role !== 'admin' && quota > 0 ? { limit: quota, used: usedToday(u.id) } : null },

@@ -19,6 +19,7 @@ import * as about from './views/about.js';
 import * as changelog from './views/changelog.js';
 import * as invite from './views/invite.js';
 import * as reset from './views/reset.js';
+import { mountTelemetryAsk } from './telemetry.js';
 
 const ID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
 const r = (s) => new RegExp(`^#/${s}$`);
@@ -151,9 +152,20 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+const telemetryAsk = {
+  render: (root) =>
+    mountTelemetryAsk(root, async (answered) => {
+      if (answered) state.me = await api.get('/auth/me').catch(() => ({ ...state.me, telemetryAsk: false }));
+      else state.me.telemetryAsk = false;
+      navigate().catch(toastError);
+    }),
+};
+
 async function navigate() {
   const hash = location.hash || '#/';
   if (!state.me && !isPublicPage(hash)) return show(auth, [], hash, '');
+  // Question à l'administrateur, seule à l'écran, tant qu'il n'a pas répondu.
+  if (state.me?.telemetryAsk && !net.offline && !isPublicPage(hash)) return show(telemetryAsk, [], hash, '');
   const hit = routes.map(([re, view, nav]) => ({ m: re.exec(hash), view, nav })).find((x) => x.m);
   if (!hit) return location.replace('#/');
   // Un enfant lit seulement : ces pages n'ont rien pour lui (le serveur refuse de toute façon).
