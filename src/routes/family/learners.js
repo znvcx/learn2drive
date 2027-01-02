@@ -4,12 +4,10 @@ import { HttpError } from '../../lib/util.js';
 import { requireParent } from '../../lib/auth.js';
 import * as L from '../../services/learners.js';
 import { programFor } from '../../data/program.js';
+import { learner, send } from './shared.js';
 
 export const router = Router();
 router.use(requireParent);
-
-const learner = (req) => L.learnerFor(req.user, req.params.id);
-const send = (req, res, learnerUuid, extra = {}) => res.json({ ...L.detail(L.learnerFor(req.user, learnerUuid)), ...extra });
 
 router.post('/learners', (req, res) => {
   const l = L.createLearner(req.user, req.body);

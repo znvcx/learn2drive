@@ -4,12 +4,10 @@ import { cleanText } from '../../lib/util.js';
 import { rateLimit, requireParent } from '../../lib/auth.js';
 import * as L from '../../services/learners.js';
 import * as ai from '../../services/ai.js';
+import { learner, send } from './shared.js';
 
 export const router = Router();
 router.use(requireParent);
-
-const learner = (req) => L.learnerFor(req.user, req.params.id);
-const send = (req, res, learnerUuid, extra = {}) => res.json({ ...L.detail(L.learnerFor(req.user, learnerUuid)), ...extra });
 
 const aiLimit = (req, _res, next) => {
   rateLimit(`ai:${req.user.id}`, 40, 3600_000, 'Beaucoup de demandes à l’IA en peu de temps. Réessaie dans un moment.');
