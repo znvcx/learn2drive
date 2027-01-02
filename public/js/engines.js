@@ -159,7 +159,7 @@ export async function mountEngines(box, { base, onChange = () => {} }) {
         ku.textContent = 'Tu la crées sur le site du fournisseur de ton choix.';
         return load();
       }
-      ku.innerHTML = p.keyUrl ? `Où la trouver : <a href="${esc(p.keyUrl)}" target="_blank" rel="noopener noreferrer">${esc(new URL(p.keyUrl).hostname)}</a>` : p.custom ? 'Facultative pour un serveur local (Ollama, LM Studio).' : '';
+      ku.innerHTML = p.keyUrl ? `Où la trouver : <a href="${esc(p.keyUrl)}" target="_blank" rel="noopener noreferrer">${esc(new URL(p.keyUrl).hostname)}</a>` : p.custom ? 'Facultative pour un serveur local (Ollama, LM Studio). Pour Infomaniak, hébergé en Suisse : un jeton API de portée « ai-tools », et l’adresse <code>https://api.infomaniak.com/2/ai/IDENTIFIANT/openai/v1</code> avec l’identifiant de ton produit AI Tools.' : '';
       return load();
     };
     let timer;
